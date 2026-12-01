@@ -7,13 +7,15 @@
 class ModbusConnectorClient {
  public:
   ModbusConnectorClient() : client(socket, 2) {}
-  void configure(const ConnectorConfig& config, const ConnectorField* fields, uint8_t count, bool sunSpec) {
+  void configure(const ConnectorConfig& config, const ConnectorField* fields, uint8_t count, bool sunSpec, bool independent = false) {
     portENTER_CRITICAL(&mux);
     activeToken = ++token;
     received = false;
     portEXIT_CRITICAL(&mux);
     diagnostics.reset(diagnostics.enabled, millis());
     pending = ready = valid = false;
+    independentFields = independent;
+    readyFields = 0;
     target = config;
     fieldCount = count;
     for (uint8_t i = 0; i < count; i++) mappings[i] = fields[i];
@@ -36,7 +38,8 @@ class ModbusConnectorClient {
     client.setTarget(address, config.port);
     valid = true;
   }
-  bool poll(bool networkAvailable, double* output) {
+  bool poll(bool networkAvailable, double* output, uint8_t* updatedFields = nullptr) {
+    if (updatedFields) *updatedFields = 0;
     if (!valid || !networkAvailable) return false;
     uint16_t first = 0, second = 0;
     bool responseReady, responseOk;
@@ -69,16 +72,11 @@ class ModbusConnectorClient {
         diagnostics.record(entry);
       }
       if (!ok) {
-        fieldIndex = 0; readingScale = false; lastCycleMs = millis();
+        finishField(false);
       } else if (!readingScale && field.sf) {
         readingScale = true;
       } else {
-        readingScale = false;
-        if (++fieldIndex == fieldCount) {
-          fieldIndex = 0;
-          lastCycleMs = millis();
-          ready = true;
-        }
+        finishField(true);
       }
     }
     if (!pending && (fieldIndex || readingScale || !lastCycleMs ||
@@ -96,12 +94,15 @@ class ModbusConnectorClient {
       Error error = client.addRequest(token, target.id, READ_HOLD_REGISTER, reg, count);
       if (error != SUCCESS) {
         recordFailure(uint16_t(error), fieldIndex, readingScale);
-        pending = false; fieldIndex = 0; readingScale = false; lastCycleMs = millis();
+        pending = false;
+        finishField(false);
       }
     }
     if (!ready) return false;
     ready = false;
     for (uint8_t i = 0; i < fieldCount; i++) output[i] = values[i];
+    if (updatedFields) *updatedFields = readyFields;
+    readyFields = 0;
     return true;
   }
   void setDiagnosticsEnabled(bool enabled) { diagnostics.reset(enabled, millis()); }
@@ -123,6 +124,18 @@ class ModbusConnectorClient {
   void sampleAccepted() { diagnostics.accepted(millis()); }
   void sampleRejected(uint8_t field) { recordFailure(0x103, field, false); }
  private:
+  void finishField(bool ok) {
+    readingScale = false;
+    if (independentFields) {
+      if (ok) { readyFields |= uint8_t(1U << fieldIndex); ready = true; }
+      if (++fieldIndex == fieldCount) { fieldIndex = 0; lastCycleMs = millis(); }
+    } else if (!ok) {
+      fieldIndex = 0; lastCycleMs = millis();
+    } else if (++fieldIndex == fieldCount) {
+      fieldIndex = 0; lastCycleMs = millis(); ready = true;
+      readyFields = uint8_t((1U << fieldCount) - 1);
+    }
+  }
   void recordFailure(uint16_t error, uint8_t field, bool exponent) {
     if (!diagnostics.enabled) return;
     ConnectorDiagnosticEntry entry;
@@ -156,6 +169,8 @@ class ModbusConnectorClient {
   uint32_t token = 0, activeToken = 0, lastCycleMs = 0;
   uint16_t words[2] = {};
   uint8_t expectedUnit = 0, expectedWords = 0, fieldIndex = 0, fieldCount = 0;
+  uint8_t readyFields = 0;
+  bool independentFields = false;
   bool received = false, success = false;
   bool started = false, valid = false, pending = false, ready = false;
   bool readingScale = false, useSunSpecSentinels = false;

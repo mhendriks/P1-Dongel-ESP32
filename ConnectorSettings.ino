@@ -14,6 +14,7 @@
   I("battery_charging_code", victronModbusConfig.charging, -32768, 32767) \
   I("battery_discharging_code", victronModbusConfig.discharging, -32768, 32767) \
   B("pv_modbus_enabled", pvModbusConfig.enabled) \
+  B("pv_modbus_hybrid", pvModbusConfig.hybrid) \
   S("pv_modbus_ip", pvModbusConfig.ip) \
   I("pv_modbus_port", pvModbusConfig.port, 1, 65535) \
   I("pv_modbus_id", pvModbusConfig.id, 1, 247) \

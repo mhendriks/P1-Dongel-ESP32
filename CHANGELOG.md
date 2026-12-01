@@ -1,5 +1,44 @@
 # Release notes
 
+## 5.11.3
+
+### Added
+
+- Main-fuse choices of **16, 20, 25, 32, 35, 40, 50, 63 and 80 A** for the
+  dashboard current scale per phase. The default remains **25 A**.
+- **EM24-TCP (L1-L3-L2)** Modbus preset (`mb_map=17`) for counter-clockwise
+  phase rotation (issue #109). Reports phase sequence -1 at register `0x0032`
+  on three-phase systems while retaining the P1 phase labels.
+- Separate **W1MC-HAN** and **W1MC-BASE** hardware IDs, interface detection
+  and hardware labels. W1MC-HAN has fixed RS485; W1MC-BASE has no HAN input.
+
+### Fixed
+
+- Hybrid SolarEdge inverters accept signed AC power and show **Inverter power**.
+  Battery discharge is no longer counted as solar production: PV daily yield
+  and self-use percentages are unavailable in hybrid mode, history records
+  missing yield, and legacy ESP-NOW panels hide unsupported hybrid PV gauges.
+  Hybrid mode can be configured explicitly or recognized from matching
+  SolarEdge battery and PV mappings on the same device.
+- Modbus PV power and energy update independently. A failed energy read no
+  longer blocks power updates, and energy reads do not refresh stale power.
+  Missing power is shown as unavailable instead of zero.
+- MQTT commands match the entire command topic within the configured namespace,
+  preventing unintended actions when a topic merely contains a command name.
+- Connector tokens/passwords use visually masked text fields to avoid browser
+  password-save prompts. The change was previously confirmed in Chrome.
+- Restored legacy translation keys, including firmware-update confirmations,
+  for older web interfaces that load translations from the latest CDN release.
+- Aligned HTTP PV connector labels consistently.
+
+### Validation
+
+- Added regression coverage for hybrid PV, independent Modbus reads, EM24 phase
+  sequence, W1MC variants, MQTT command dispatch and translation compatibility.
+- All 26 Python tests, eight JavaScript test files and both standalone C++
+  Modbus test programs pass.
+- SolarEdge PV and battery presets still require hardware validation.
+
 ## 5.11.1
 
 This release integrates the network-unfix branch, upgrades the ESP32 Arduino

@@ -84,10 +84,41 @@ Do not add or subtract 40001 from these addresses.
 
 The decoded value is multiplied by the configured factor and then by `10^SF`.
 Set the SF register to zero to use only the manual multiplier. SunSpec
-unavailable readings and invalid exponents are rejected. All values in a poll
-cycle must succeed before the dashboard is updated.
+unavailable readings and invalid exponents are rejected. PV power and energy
+are published independently, each only after its own optional exponent has
+been read successfully. A failed energy read does not block power, and vice
+versa. An energy update never refreshes the age of the power reading. Battery
+power, SOC and state still require a complete successful battery cycle.
 
-Daily production is the difference from the first lifetime reading on each
+### Hybrid SolarEdge inverters
+
+Enable **Hybrid inverter** (`pv_modbus_hybrid`) for a hybrid inverter whose AC
+register includes battery charging/discharging. Existing SolarEdge installations
+are also recognized automatically when the configured battery connector uses
+float32 power register 57716, the PV connector uses int16 register 40083, and
+both connections have the same nonempty IP address, port and unit ID.
+Disabling battery polling does not disable this recognition.
+
+Signed AC power is accepted and shown as **Inverter power**. The AC lifetime
+counter is still read for diagnostics but is not used to create a PV daily
+baseline in hybrid mode. No PV energy is derived or integrated from power.
+The API and live dashboard return `hybrid: true`, `daily_available: false`
+and `total.daily: null`. A stale/missing power reading returns
+`total.actual: null`, rather than zero. The widget stays visible and shows
+unavailable values. Self-use percentages are unavailable as well. When several
+PV sources are enabled, the total daily yield remains unavailable because a
+partial sum would omit this inverter's solar generation.
+
+Daily history stores unavailable solar yield as `-1`, matching its existing
+missing-value convention. The internal daily-Wh functions use `UINT32_MAX`
+for unavailable yield. ESP-NOW keeps the existing unsigned packet layout:
+`Esolar` is `UINT32_MAX` and `Psolar` is also `UINT32_MAX` in hybrid mode.
+Legacy panels hide the PV gauges; they cannot display signed inverter power
+as a separately labelled measurement. Battery packets remain unchanged.
+Displaying signed inverter power on those panels requires a panel firmware
+and protocol extension; it must not be sent as unsigned PV power.
+
+For ordinary PV connectors, daily production is the difference from the first lifetime reading on each
 local calendar day. This baseline is stored as one NVS record and restored
 after reboot. Changing the energy source/mapping or resetting the inverter
 counter creates a new baseline. On installation day, and if the dongle was off

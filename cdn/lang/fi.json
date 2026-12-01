@@ -649,5 +649,12 @@
   "connector-preset-applied": "Preset applied to the form. Click Save to activate the changes.",
   "connector-pv-scale-help": "SF register 0 disables the SunSpec exponent.",
   "connector-password": "Salasana",
-  "connector-enabled": "Käytössä"
+  "connector-enabled": "Käytössä",
+  "lbl-download-popup-1": "=== PÄIVITYS -> LADATAANKO TIEDOSTOT? ===\n\nOK = Lataa RNG-datatiedostot.\nPERUUTA = Älä lataa.\n\n> Seuraava vaihe > Aloita päivitys.",
+  "lbl-download-popup-2": "=== PÄIVITYS -> ALOITA ===\n\nHaluatko aloittaa laiteohjelmiston päivityksen nyt?",
+  "dict_compileoptions": "Kääntäjän asetukset",
+  "dict_pv_modbus_hybrid": "Hybridi-invertteri (aurinkopaneelit ja akku; ei päivän aurinkotuottoa)",
+  "dsh-inverter-power": "Invertterin teho",
+  "solar-unavailable": "Ei saatavilla",
+  "connector-pv-hybrid-help": "Hybridi-invertterin AC-teho sisältää myös akun tehon. Päivän aurinkotuotto ei ole käytettävissä tässä tilassa. Saman laitteen SolarEdge-akkurekisterit tunnistetaan automaattisesti."
 }

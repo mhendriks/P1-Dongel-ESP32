@@ -119,7 +119,10 @@ dev_conf device_config[] = {
   { "Ultra-Dongle",    0,  9, -1, -1,  12, -1, -1,  21, 10, 11,  18, 15, 16, 14, 13, 17 }, // P1UX2 (Ultra X2 - aangepaste ETH pinout)
   { "nrg-gateway",     9,  8, -1, -1,  20, -1, 10,   4,  1, -1,  -1, -1, -1, -1, -1, -1 }, // NRGDH
   { "nrg-gateway",     9,  8, -1, -1,   7, -1,  5,  -1, -1, -1,  -1, -1, -1, -1, -1, -1 }, // D1MC
-  { "nrg-gateway",     9,  8, -1, -1,   1, -1,  0,   4, 10, -1,  -1, -1, -1, -1, -1, -1 }, // W1MC (ESP32C3 - Wifi dongle)
+  { "nrg-gateway",     9,  8, -1, -1,   1, -1,  0,   4, 10, -1,  -1, -1, -1, -1, -1, -1 }, // W1MC
+  { _DEFAULT_HOSTNAME,-1, -1, -1, -1,  -1, -1, -1,  -1, -1, -1,  -1, -1, -1, -1, -1, -1 }, // Reserved ID 13
+  { "nrg-gateway",     9,  8, -1, -1,   1, -1,  0,   4, 10, -1,  -1, -1, -1, -1, -1, -1 }, // W1MC-HAN: fixed RS485, same module IO
+  { "nrg-gateway",     9,  8, -1, -1,   1, -1, -1,   4, 10, -1,  -1, -1, -1, -1, -1, -1 }, // W1MC-BASE: no HAN
 };
 
 int8_t modType[2] = {-1,-1};

@@ -623,7 +623,7 @@ if ( !hideMQTTsettings) {
   ADD_SETTING("overvoltage_threshold", "i", 200, 300, settingOvervoltageThreshold);
   ADD_SETTING("ct_factor", "i", METER_FACTOR_MIN, METER_FACTOR_MAX, settingCTFactor);
   ADD_SETTING("vt_factor", "i", METER_FACTOR_MIN, METER_FACTOR_MAX, settingVTFactor);
-  ADD_SETTING("fuse", "i", 16, 35, settingFuse);
+  ADD_SETTING("fuse", "i", 16, 80, settingFuse);
   ADD_SETTING("phases", "i", 0, 3, settingPhases);
 #ifdef VIRTUAL_P1
   ADD_SETTING("virtual_p1_ip", "s", 0, sizeof(virtual_p1_ip) - 1, virtual_p1_ip);
@@ -635,7 +635,7 @@ if ( !hideMQTTsettings) {
   }
   
   //MODBUS TCP settings
-  ADD_SETTING("mb_map", "i", 0, 16, SelMap); //RTU+TCP
+  ADD_SETTING("mb_map", "i", 0, 17, SelMap); //RTU+TCP
   ADD_SETTING("mb_id", "i", 1, 255, mb_config.id); //RTU+TCP
   ADD_SETTING("mb_port", "i", 0, 65535, mb_config.port); //TCP
   fillConnectorSettingsJson(doc);

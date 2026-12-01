@@ -26,10 +26,19 @@ struct BatteryConnectorConfig : ConnectorConfig {
 };
 struct PvConnectorConfig : ConnectorConfig {
   PvConnectorConfig() { port = 1502; id = 1; }
+  bool hybrid = false;
   ConnectorField power {40083, CONNECTOR_S16, 1, false, 40084};
   ConnectorField energy {40093, CONNECTOR_U32, 1, false, 40095};
   uint32_t wp = 0;
 };
+// Recognize existing SolarEdge hybrid installations without changing their
+// saved settings. Other/custom inverters can opt in explicitly.
+inline bool connectorPvHybrid(const PvConnectorConfig& pv, const BatteryConnectorConfig& battery) {
+  return pv.hybrid || (pv.ip[0] && !strcmp(pv.ip, battery.ip) &&
+      pv.port == battery.port && pv.id == battery.id &&
+      pv.power.reg == 40083 && pv.power.type == CONNECTOR_S16 &&
+      battery.power.reg == 57716 && battery.power.type == CONNECTOR_F32);
+}
 inline uint8_t connectorWordCount(const ConnectorField& field) {
   return field.type >= CONNECTOR_U32 ? 2 : 1;
 }

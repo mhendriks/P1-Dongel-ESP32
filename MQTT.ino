@@ -328,7 +328,6 @@ void MqttReconfig(String payload){
 //===========================================================================================
 
 static void MQTTcallback(char* topic, byte* payload, unsigned int len) {
-  String StrTopic = topic;
   constexpr size_t MQTT_PAYLOAD_MAX = 1024;
   char StrPayload[MQTT_PAYLOAD_MAX + 1];
 
@@ -340,41 +339,36 @@ static void MQTTcallback(char* topic, byte* payload, unsigned int len) {
   }
   memcpy(StrPayload, payload, copyLen);
   StrPayload[copyLen] = '\0';
-  DebugTraceT(F("Message arrived [")); DebugTrace(StrTopic); DebugTrace(F("] ")); DebugTraceLn(StrPayload);
+  DebugTraceT(F("Message arrived [")); DebugTrace(topic); DebugTrace(F("] ")); DebugTraceLn(StrPayload);
 
-  char updateTopic[sizeof(MQTopTopic) + 20];
-  char installTopic[sizeof(MQTopTopic) + 20];
-  snprintf(updateTopic, sizeof(updateTopic), "%supdate", MQTopTopic);
-  snprintf(installTopic, sizeof(installTopic), "%supdate/install", MQTopTopic);
+  // Match the configured namespace and the entire command name separately.
+  const size_t prefixLen = strlen(MQTopTopic);
+  if (strncmp(topic, MQTopTopic, prefixLen) != 0) return;
+  const char* command = topic + prefixLen;
 
-  if (strcmp(topic, installTopic) == 0 && strcmp(StrPayload, "install") == 0) {
+  if (strcmp(command, "update/install") == 0 && strcmp(StrPayload, "install") == 0) {
     DebugVerboseT(F("HA MQTT install command received"));
     QueueRemoteUpdate(LatestFirmwareVersion(), true);
-  } else if (strcmp(topic, updateTopic) == 0) {
+  } else if (strcmp(command, "update") == 0) {
     DebugVerboseT(F("MQTT update command received"));
     QueueRemoteUpdate(StrPayload, true);
-  }
-  if ( StrTopic.indexOf("interval") >= 0) {
+  } else if (strcmp(command, "interval") == 0) {
     settingMQTTinterval =  String(StrPayload).toInt();
     CHANGE_INTERVAL_MS(publishMQTTtimer, 1000 * settingMQTTinterval - 100);
     writeSettings();
-  }
-  if ( StrTopic.indexOf("reboot") >= 0) {
+  } else if (strcmp(command, "reboot") == 0) {
     LogFile("reboot: mqtt command", false);
     P1Reboot();
-  }
-  if ( StrTopic.indexOf("reconfig") >= 0) {
+  } else if (strcmp(command, "reconfig") == 0) {
     MqttReconfig(StrPayload);
-  }
-  if ( StrTopic.indexOf("toptopic") >= 0) {
+  } else if (strcmp(command, "toptopic") == 0) {
       strlcpy(settingMQTTtopTopic, StrPayload, sizeof(settingMQTTtopTopic));
       size_t topLen = strlen(settingMQTTtopTopic);
       if (topLen > 0 && settingMQTTtopTopic[topLen - 1] != '/') strlcat(settingMQTTtopTopic, "/", sizeof(settingMQTTtopTopic));
       CreateMacIDTopic();
       if ( MQTTclient.connected() ) MQTTclient.disconnect();
       writeSettings();
-  }
-  if ( StrTopic.indexOf("ota-url") >= 0) {
+  } else if (strcmp(command, "ota-url") == 0) {
       strlcpy(BaseOTAurl, StrPayload, sizeof(BaseOTAurl));
       size_t otaLen = strlen(BaseOTAurl);
       if (otaLen > 0 && BaseOTAurl[otaLen - 1] != '/') strlcat(BaseOTAurl, "/", sizeof(BaseOTAurl));

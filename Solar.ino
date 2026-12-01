@@ -22,8 +22,11 @@ static uint32_t enphaseDailyAt(time_t timestamp) {
 }
 // Modbus TCP and the HTTP PV connectors contribute independently.
 // Other existing PV integrations can continue to contribute to the total.
-static uint32_t modbusPvPower = 0, modbusPvDaily = 0, modbusPvLastUpdate = 0;
-static bool modbusPvValid = false;
+static int32_t modbusPvPower = 0;
+static uint32_t modbusPvDaily = 0, modbusPvLastUpdate = 0;
+static bool modbusPvValid = false, modbusPvEnergyValid = false;
+
+static bool modbusPvHybrid() { return connectorPvHybrid(pvModbusConfig, victronModbusConfig); }
 
 static uint32_t pvEnergySourceHash() {
   uint32_t hash = 2166136261UL;
@@ -41,15 +44,27 @@ static uint32_t pvEnergySourceHash() {
 }
 
 void invalidateModbusPv() {
-  modbusPvValid = false;
+  modbusPvValid = modbusPvEnergyValid = false;
   modbusPvPower = modbusPvDaily = 0;
   apiWsMarkLiveDirty();
 }
 
-void updateModbusPv(double powerW, double totalWh) {
-  modbusPvPower = uint32_t(powerW);
+void updateModbusPvPower(double powerW) {
+  modbusPvPower = int32_t(powerW);
   modbusPvLastUpdate = millis();
   modbusPvValid = true;
+  apiWsMarkLiveDirty();
+}
+
+void updateModbusPvEnergy(double totalWh) {
+  // Hybrid AC energy includes battery discharge, not just PV production.
+  // Never create or update a PV baseline from it.
+  if (modbusPvHybrid()) {
+    modbusPvDaily = 0;
+    modbusPvEnergyValid = false;
+    apiWsMarkLiveDirty();
+    return;
+  }
   // Only calculate today's yield after the clock is synchronized. Keep the
   // baseline in NVS so a reboot does not erase production already observed.
   if (year() >= 2024) {
@@ -71,6 +86,7 @@ void updateModbusPv(double powerW, double totalWh) {
       }
     }
     modbusPvDaily = baseline.yieldWh(totalWh);
+    modbusPvEnergyValid = true;
   }
   apiWsMarkLiveDirty();
 }
@@ -79,11 +95,21 @@ static bool modbusPvAvailable() {
   return pvModbusConfig.enabled && modbusPvValid &&
       uint32_t(millis() - modbusPvLastUpdate) <= max(20000UL, uint32_t(pvModbusConfig.interval) * 2000UL);
 }
-static uint32_t modbusPvActualW() { return modbusPvAvailable() ? modbusPvPower : 0; }
-static uint32_t modbusPvDailyWh() { return pvModbusConfig.enabled ? modbusPvDaily : 0; }
+static int32_t modbusPvActualW() { return modbusPvAvailable() ? modbusPvPower : 0; }
+static uint32_t modbusPvDailyWh() { return pvModbusConfig.enabled && !modbusPvHybrid() ? modbusPvDaily : 0; }
+bool solarDailyAvailable() {
+  return !pvModbusConfig.enabled || (!modbusPvHybrid() && modbusPvEnergyValid);
+}
 static uint32_t modbusPvWp() { return pvModbusConfig.enabled ? pvModbusConfig.wp : 0; }
 static bool anySolarAvailable() { return Enphase.Available || SMAinv.Available || Omniksol.Available ||
-    modbusPvAvailable(); }
+    pvModbusConfig.enabled; }
+
+static uint32_t solarPanelActualW() {
+  // Legacy panels cannot label signed hybrid AC power separately from PV.
+  if (!anySolarAvailable() || (pvModbusConfig.enabled &&
+      (modbusPvHybrid() || !modbusPvAvailable() || modbusPvActualW() < 0))) return UINT32_MAX;
+  return Enphase.Actual + modbusPvActualW() + SMAinv.Actual + Omniksol.Actual;
+}
 
 static uint16_t LastSolarFetchDurationMs = 0;
 
@@ -504,10 +530,12 @@ void GetSolarDataN() {
 }
 
 uint32_t totalSolarDailyWh() {
+  if (!solarDailyAvailable()) return UINT32_MAX;
   return enphaseDailyAt(now()) + modbusPvDailyWh() + SMAinv.Daily + Omniksol.Daily;
 }
 
 uint32_t totalSolarDailyWhForTimestamp(const char* timestamp) {
+  if (!solarDailyAvailable()) return UINT32_MAX;
   return enphaseDailyAt(epoch(timestamp, strlen(timestamp), false)) +
       modbusPvDailyWh() + SMAinv.Daily + Omniksol.Daily;
 }
@@ -522,14 +550,18 @@ ApiResponse solarApiResponse() {
   if (!any) return {200, "application/json", "{\"active\":false}"};
 
   uint32_t totalDaily  = totalSolarDailyWh();
-  uint32_t totalActual = Enphase.Actual + modbusPvActualW() + SMAinv.Actual + Omniksol.Actual;
+  int64_t totalActual = int64_t(Enphase.Actual) + modbusPvActualW() + SMAinv.Actual + Omniksol.Actual;
   uint32_t totalWp     = totalSolarInstalledWp();
 
   JsonDocument doc;
   doc["active"] = true;
   JsonObject total = doc["total"].to<JsonObject>();
-  total["daily"] = totalDaily;
-  total["actual"] = totalActual;
+  if (solarDailyAvailable()) total["daily"] = totalDaily;
+  else total["daily"] = nullptr;
+  if (!pvModbusConfig.enabled || modbusPvAvailable()) total["actual"] = totalActual;
+  else total["actual"] = nullptr;
+  doc["daily_available"] = solarDailyAvailable();
+  doc["hybrid"] = pvModbusConfig.enabled && modbusPvHybrid();
   doc["Wp"] = totalWp;
   JsonObject perc = doc["perc"].to<JsonObject>();
   perc["seue"] = 0;
@@ -553,8 +585,13 @@ bool fillDashSolarJson(JsonDocument& doc) {
   JsonObject solar = doc["solar"].to<JsonObject>();
   solar["active"] = true;
   JsonObject total = solar["total"].to<JsonObject>();
-  total["daily"] = totalSolarDailyWh();
-  total["actual"] = Enphase.Actual + modbusPvActualW() + SMAinv.Actual + Omniksol.Actual;
+  if (solarDailyAvailable()) total["daily"] = totalSolarDailyWh();
+  else total["daily"] = nullptr;
+  if (!pvModbusConfig.enabled || modbusPvAvailable())
+    total["actual"] = int64_t(Enphase.Actual) + modbusPvActualW() + SMAinv.Actual + Omniksol.Actual;
+  else total["actual"] = nullptr;
+  solar["daily_available"] = solarDailyAvailable();
+  solar["hybrid"] = pvModbusConfig.enabled && modbusPvHybrid();
   solar["Wp"] = totalSolarInstalledWp();
 
   return true;

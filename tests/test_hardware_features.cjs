@@ -18,11 +18,11 @@ function rows(info) {
 assert.deepEqual(rows({hardware: 'W1MC', hardware_revision: 102, hardware_features: ['HAN-NVE'], hardware_slots: ['H2O']}), [
   [translations.dict_hardware, 'W1MC V1.02'], ['Vaste aansluitingen', 'HAN-NVE'], ['Slot 1', 'H2O']
 ]);
-assert.deepEqual(rows({hardware: 'W1MC', hardware_revision: 200, hardware_features: [], hardware_slots: ['NONE']}), [
-  [translations.dict_hardware, 'W1MC V2.00'], ['Slot 1', 'Leeg']
+assert.deepEqual(rows({hardware: 'W1MC-BASE', hardware_revision: 102, hardware_features: [], hardware_slots: ['NONE']}), [
+  [translations.dict_hardware, 'W1MC-BASE V1.02'], ['Slot 1', 'Leeg']
 ]);
-assert.deepEqual(rows({hardware: 'W1MC', hardware_revision: 301, hardware_features: ['RS485', 'HAN-NVE'], hardware_slots: []}), [
-  [translations.dict_hardware, 'W1MC V3.01'], ['Vaste aansluitingen', 'RS485, HAN-NVE']
+assert.deepEqual(rows({hardware: 'W1MC-HAN', hardware_revision: 102, hardware_features: ['RS485', 'HAN-NVE'], hardware_slots: []}), [
+  [translations.dict_hardware, 'W1MC-HAN V1.02'], ['Vaste aansluitingen', 'RS485, HAN-NVE']
 ]);
 assert.deepEqual(rows({hardware: 'D1MC', hardware_revision: 100, hardware_features: ['RS485', 'HAN-NVE', 'Linky TIC'], hardware_slots: []}), [
   [translations.dict_hardware, 'D1MC'], ['Hardwarerevisie', 'V1.00'], ['Vaste aansluitingen', 'RS485, HAN-NVE, Linky TIC']

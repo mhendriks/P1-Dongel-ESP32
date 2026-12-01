@@ -104,7 +104,8 @@ void updateDashDayHistoryFromSnapshot(const char* prevTimestamp, const char* cur
   RingRecord currentDay;
   fillRingRecordFromSnapshot(previousDay, prevTimestamp, values);
   fillRingRecordFromSnapshot(currentDay, currentTimestamp, values);
-  currentDay.values[6] = totalSolarDailyWhForTimestamp(currentTimestamp) / 1000.0f;
+  const uint32_t solarWh = totalSolarDailyWhForTimestamp(currentTimestamp);
+  currentDay.values[6] = solarWh == UINT32_MAX ? -1.0f : solarWh / 1000.0f;
   if (isEmptyRingRecord(currentDay)) return;
 
   if (isEmptyRingRecord(DashDayHistory[0])) {
@@ -114,7 +115,8 @@ void updateDashDayHistoryFromSnapshot(const char* prevTimestamp, const char* cur
   }
 
   if (strncmp(DashDayHistory[0].date, currentDay.date, 6) == 0) {
-    currentDay.values[6] = fmaxf(currentDay.values[6], DashDayHistory[0].values[6]);
+    if (currentDay.values[6] >= 0)
+      currentDay.values[6] = fmaxf(currentDay.values[6], DashDayHistory[0].values[6]);
     copyRingRecord(DashDayHistory[0], currentDay);
     DashDayHistoryReady = true;
     return;
@@ -137,7 +139,8 @@ static uint32_t ringRecordNumber(E_ringfiletype type, time_t t1) {
 }
 
 static float currentSolarDailyKwh() {
-  return totalSolarDailyWh() / 1000.0f;
+  const uint32_t solarWh = totalSolarDailyWh();
+  return solarWh == UINT32_MAX ? -1.0f : solarWh / 1000.0f;
 }
 
 static int formatRingRecord(E_ringfiletype type, char* buffer, size_t bufferSize, const char* key, const float* values) {
@@ -591,7 +594,7 @@ bool writeRingFileAtSlot(E_ringfiletype ringfiletype, uint8_t slot, const char *
     values[5] = mbusWater ? (float)waterDelivered
                           : (float)P1Status.wtr_m3 + (float)P1Status.wtr_l / 1000.0f;
     if (ringValueCount(ringfiletype) > RING_DEFAULT_VALUE_COUNT) {
-      values[6] = bPrevRecord ? 0.0f : currentSolarDailyKwh();
+      values[6] = bPrevRecord && solarDailyAvailable() ? 0.0f : currentSolarDailyKwh();
     }
 
     formattedLen = formatRingRecord(ringfiletype, buffer, sizeof(buffer), key, values);
@@ -685,7 +688,7 @@ static bool writeRingValuesAtSlot(E_ringfiletype ringfiletype,
     }
     const char* oldDate = oldRecord["date"] | "";
     if (strlen(oldDate) == 8 && strncmp(key, oldDate, 6) == 0) {
-      values[6] = fmaxf(values[6], oldRecord["values"][6] | 0.0f);
+      if (values[6] >= 0) values[6] = fmaxf(values[6], oldRecord["values"][6] | 0.0f);
     }
     RingFile.seek(0, SeekSet);
   }
@@ -726,7 +729,8 @@ static bool writeRingSnapshotAtSlot(const WorkerRngPayload& snapshot,
   if (bWinterSummer) { key[6] = '0'; key[7] = '2'; }
 
   for (uint8_t i = 0; i < ringValueCount(ringfiletype); i++) values[i] = snapshot.values[i];
-  if (ringValueCount(ringfiletype) > RING_DEFAULT_VALUE_COUNT && bPrevRecord) values[6] = 0.0f;
+  if (ringValueCount(ringfiletype) > RING_DEFAULT_VALUE_COUNT && bPrevRecord && values[6] >= 0)
+    values[6] = 0.0f;
 
   return writeRingValuesAtSlot(ringfiletype, slot, snapshot.actT, key, values);
 }
@@ -862,7 +866,8 @@ void writeRingFiles() {
   snapshot.values[4] = (float)gasDelivered;
   snapshot.values[5] = mbusWater ? (float)waterDelivered
                                  : (float)P1Status.wtr_m3 + (float)P1Status.wtr_l / 1000.0f;
-  snapshot.values[6] = totalSolarDailyWhForTimestamp(snapshot.actTimestamp) / 1000.0f;
+  const uint32_t solarWh = totalSolarDailyWhForTimestamp(snapshot.actTimestamp);
+  snapshot.values[6] = solarWh == UINT32_MAX ? -1.0f : solarWh / 1000.0f;
   updateDashDayHistoryFromSnapshot(snapshot.actTimestamp, snapshot.dsmrTimestamp, snapshot.values);
 
   RngWorkerMode modes[7];

@@ -656,5 +656,20 @@
   "connector-preset-applied": "Preset applied to the form. Click Save to activate the changes.",
   "connector-pv-scale-help": "SF register 0 disables the SunSpec exponent.",
   "connector-password": "Passwort",
-  "connector-enabled": "Aktiviert"
+  "connector-enabled": "Aktiviert",
+  "lbl-download-popup-1": "=== UPDATE -> DOWNLOAD FILES ? ===\n\nOK = Downloading RNG data files.\nCANCEL = Do not download.\n\n > Next step > Start update.",
+  "lbl-download-popup-2": "=== UPDATE -> START ===\n\nDo you want to start the firmware update now?",
+  "dict_compileoptions": "Compiler-Optionen",
+  "mnu-frontend": "Webseite",
+  "dict_ShowVoltage": "Spannungsanzeige im Dashboard anzeigen",
+  "dict_Phases": "Wie viele Phasen hat der Zähler [0-3]<br>[0=Überprüfung basierend auf Zählerdaten]",
+  "dict_Fuse": "Was ist der Wert der Hauptsicherung(en)?",
+  "dict_cdn": "Frontend HTML/CSS aus der Cloud",
+  "dict_GasAvailable": "Gasmesser verfügbar? <br>[Wahr = keine Kontrolle basierend auf den Messdaten]<br>[Falsch = Kontrolle erforderlich]",
+  "dsh-solar-system-energy": "System-Tagesenergie",
+  "dict_index_page": "Zu verwendende index.html-Seite",
+  "dict_pv_modbus_hybrid": "Hybrid-Wechselrichter (PV und Batterie; kein PV-Tagesertrag)",
+  "dsh-inverter-power": "Wechselrichterleistung",
+  "solar-unavailable": "Nicht verfügbar",
+  "connector-pv-hybrid-help": "Die AC-Leistung eines Hybrid-Wechselrichters umfasst auch die Batterie. Der PV-Tagesertrag ist in diesem Modus nicht verfügbar. SolarEdge-Batterieregister am selben Gerät werden automatisch erkannt."
 }

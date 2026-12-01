@@ -17,3 +17,7 @@ build
 *.zip
 .htaccess
 /private/
+
+# Generated Python bytecode
+__pycache__/
+*.py[cod]

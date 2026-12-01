@@ -220,4 +220,42 @@ int main() {
   const auto& malformedEntry = pvDiagnostic.entries[(pvDiagnostic.head + ConnectorDiagnostics::capacity - 1) % ConnectorDiagnostics::capacity];
   assert(!malformedEntry.hasRaw && !malformedEntry.hasValue);
 
+  // PV publishes each field only after its own SF succeeds. A broken energy
+  // read must not suppress signed power, and broken power must not block energy.
+  diagnosed.configure(pv, pvFields, 2, true, true);
+  uint8_t mask = 0;
+  diagnosed.poll(true, output, &mask);
+  link.reply(53069); // Henk Jan: -12467, exponent -1 => -1246.7 W.
+  assert(!diagnosed.poll(true, output, &mask) && mask == 0);
+  link.reply(uint16_t(-1));
+  assert(diagnosed.poll(true, output, &mask) && mask == 1);
+  assert(std::abs(output[0] + 1246.7) < 0.001 && link.reg == 40093);
+  link.error(FAILURE, link.token);
+  assert(!diagnosed.poll(true, output, &mask) && mask == 0);
+  nowMs += 5000;
+  diagnosed.poll(true, output, &mask);
+  link.reply(0x8000);
+  assert(!diagnosed.poll(true, output, &mask) && link.reg == 40093);
+  link.reply(765, 32160);
+  assert(!diagnosed.poll(true, output, &mask) && link.reg == 40095);
+  link.reply(0);
+  assert(diagnosed.poll(true, output, &mask) && mask == 2 && output[1] == 50167200);
+  nowMs += 5000;
+  diagnosed.poll(true, output, &mask);
+  link.reply(100);
+  diagnosed.poll(true, output, &mask);
+  link.reply(0x8000); // A failed power SF must not publish unscaled power.
+  assert(!diagnosed.poll(true, output, &mask) && mask == 0 && link.reg == 40093);
+  link.reply(765, 32160); diagnosed.poll(true, output, &mask);
+  link.reply(0);
+  assert(diagnosed.poll(true, output, &mask) && mask == 2);
+  nowMs += 5000;
+  link.queueResult = FAILURE; // Queue failure must also advance to energy.
+  assert(!diagnosed.poll(true, output, &mask));
+  link.queueResult = SUCCESS;
+  assert(!diagnosed.poll(true, output, &mask) && link.reg == 40093);
+  link.reply(765, 32160); diagnosed.poll(true, output, &mask);
+  link.reply(0);
+  assert(diagnosed.poll(true, output, &mask) && mask == 2);
+
 }

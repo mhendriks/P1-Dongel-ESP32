@@ -656,5 +656,20 @@
   "connector-preset-applied": "Preset applied to the form. Click Save to activate the changes.",
   "connector-pv-scale-help": "SF register 0 disables the SunSpec exponent.",
   "connector-password": "Lösenord",
-  "connector-enabled": "Aktiverad"
+  "connector-enabled": "Aktiverad",
+  "lbl-download-popup-1": "=== UPDATE -> DOWNLOAD FILES ? ===\n\nOK = Downloading RNG data files.\nCANCEL = Do not download.\n\n > Next step > Start update.",
+  "lbl-download-popup-2": "=== UPDATE -> START ===\n\nDo you want to start the firmware update now?",
+  "dict_compileoptions": "Alternativ för kompilator",
+  "mnu-frontend": "Websida",
+  "dict_ShowVoltage": "Visa spänningsmätare i instrumentpanelen",
+  "dict_Phases": "Hur många faser har mätaren [0-3]<br>[0=kontrolleras baserat på mätardata]",
+  "dict_Fuse": "Vilket värde har huvudsäkringen/-huvudsäkringarna?",
+  "dict_cdn": "Frontend html/css från molnet",
+  "dict_GasAvailable": "Finns det en gasmätare? <br>[Sant = ingen kontroll baserat på mätardata]<br>[Falskt = kontroll]",
+  "dsh-solar-system-energy": "Systemenergi idag",
+  "dict_index_page": "Index.html-sida att använda",
+  "dict_pv_modbus_hybrid": "Hybridväxelriktare (solceller och batteri; ingen daglig solelproduktion)",
+  "dsh-inverter-power": "Växelriktareffekt",
+  "solar-unavailable": "Ej tillgängligt",
+  "connector-pv-hybrid-help": "Hybridväxelriktarens AC-effekt omfattar även batteriet. Daglig solelproduktion är inte tillgänglig i detta läge. SolarEdge-batteriregister på samma enhet identifieras automatiskt."
 }

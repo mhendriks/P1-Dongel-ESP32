@@ -19,8 +19,8 @@
 #define P1P_H20_2   4
 
 // ------------------ ENUMS & CONSTANTS ------------------ //
-enum HWtype { UNDETECTED, P1P, NRGD, P1E, P1EP, P1UM, P1U, NRGM, P1S, P1UX2, NRGDH, D1MC, W1MC };
-const char* const HWTypeNames[]  = { "N/A", "P1P", "NRGD", "P1E", "P1EP", "P1UM", "P1U", "NRGM", "P1S", "P1UX2", "NRGDH", "D1MC", "W1MC" };
+enum HWtype { UNDETECTED, P1P, NRGD, P1E, P1EP, P1UM, P1U, NRGM, P1S, P1UX2, NRGDH, D1MC, W1MC, RESERVED_13, W1MC_HAN = 14, W1MC_BASE = 15 };
+const char* const HWTypeNames[]  = { "N/A", "P1P", "NRGD", "P1E", "P1EP", "P1UM", "P1U", "NRGM", "P1S", "P1UX2", "NRGDH", "D1MC", "W1MC", "UNKNOWN", "W1MC-HAN", "W1MC-BASE" };
 const char* const ModTypeNames[] = { "N/A", "IO+", "H2O", "RS485" };
 
 // ------------------ GLOBAL VARIABLES ------------------ //
@@ -98,22 +98,25 @@ void DetectHW() {
 
 enum ModuleType : int8_t { MOD_UNKNOWN=-1, MOD_NONE=0, MOD_IOP=1, MOD_H20=2, MOD_RS485=3 };
 
-// W1MC keeps hardware type 12; its revision identifies the fitted interfaces.
-// eFuse revisions use major * 100 + minor (102 = V1.02).
-// Revision 0 is the original, unversioned V1 hardware.
+// W1MC variants have separate eFuse IDs, all initially revision 102 (1.2).
+static bool hardwareIsW1MC() {
+  return HardwareType == W1MC || HardwareType == W1MC_HAN || HardwareType == W1MC_BASE;
+}
 static bool hardwareHasFixedRS485() {
   return HardwareType == NRGDH || HardwareType == D1MC ||
-         (HardwareType == W1MC && HardwareVersion / 100 == 3);
+         HardwareType == W1MC_HAN;
 }
 
 static bool hardwareHasHanNve() {
-  return DEVCONF().han_io >= 0 && !(HardwareType == W1MC && HardwareVersion / 100 == 2);
+  return DEVCONF().han_io >= 0;
 }
 
 static uint8_t hardwareSlotCount() {
   switch (HardwareType) {
     case NRGD: return 1;
-    case W1MC: return hardwareHasFixedRS485() ? 0 : 1;
+    case W1MC:
+    case W1MC_BASE: return 1;
+    case W1MC_HAN: return 0;
     case P1U:
     case P1UX2: return 2;
     default: return 0;
@@ -223,9 +226,10 @@ void DetectModule() {
             DetectModule(0); ActivateModule(0);
             break;
     case W1MC:
+    case W1MC_HAN:
+    case W1MC_BASE:
             active_mod_conf = &module_config[4];
-            if (hardwareHasFixedRS485()) modType[0] = MOD_RS485;
-            else DetectModule(0);
+            DetectModule(0); // Fixed HAN RS485 uses the same sense code as a module.
             ActivateModule(0);
             break;
 #ifdef ULTRA
@@ -299,7 +303,7 @@ void DevTypeMapping(){
   IOWater   = dc.water;
 
   // W1MC data-out LED is active LOW; keep it off until UART TX takes over.
-  if (HardwareType == W1MC) pinWriteIfValid(TxO1, LOW);
+  if (hardwareIsW1MC()) pinWriteIfValid(TxO1, LOW);
 
   #ifndef ULTRA
   if (HardwareType == P1P) { // Check for legacy P1P versions
@@ -434,7 +438,7 @@ static uint32_t monoOverrideLastToggleMs = 0;
 
 static void setRgbColor(uint32_t color) {
   ClearRGB();
-  const uint8_t brightness = (HardwareType == W1MC) ? 250 : BRIGHTNESS;
+  const uint8_t brightness = hardwareIsW1MC() ? 250 : BRIGHTNESS;
   switch ( color ) {
     case LED_RED:   R_value = brightness; break;
     case LED_GREEN: G_value = brightness; break;

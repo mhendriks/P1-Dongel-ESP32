@@ -231,6 +231,8 @@ static const char* kempHardwareName() {
     case NRGDH: return "NRGDH";
     case D1MC: return "D1MC";
     case W1MC: return "W1MC";
+    case W1MC_HAN: return "W1MC-HAN";
+    case W1MC_BASE: return "W1MC-BASE";
     default: return "UNKNOWN";
   }
 }

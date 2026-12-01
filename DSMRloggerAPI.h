@@ -314,6 +314,7 @@ bool loadRingfile(E_ringfiletype type);
 bool loadRNGDaysHistory();
 void updateDashDayHistoryFromSnapshot(const char* prevTimestamp, const char* currentTimestamp, const float* values);
 uint32_t totalSolarDailyWh();
+bool solarDailyAvailable();
 uint32_t totalSolarDailyWhForTimestamp(const char* timestamp);
 
 typedef struct {
@@ -785,7 +786,8 @@ void victronModbusConfigChanged();
 void pvModbusConfigChanged();
 void setupModbusPv();
 void handleModbusPv();
-void updateModbusPv(double powerW, double totalWh);
+void updateModbusPvPower(double powerW);
+void updateModbusPvEnergy(double totalWh);
 void invalidateModbusPv();
 void writeConnectorSettings(JsonDocument& doc);
 void readConnectorSettings(const JsonDocument& doc);

@@ -34,7 +34,16 @@ const context = vm.createContext({
 });
 vm.runInContext(helpers, context);
 (async () => {
-  for (const form of forms) assert.ok(html.includes(`data-solar-source="${form.dataset.solarSource}"`));
+  for (const form of forms) {
+    const brand = form.dataset.solarSource;
+    assert.ok(html.includes(`data-solar-source="${brand}"`));
+    const tokenInput = html.match(new RegExp(`<input\\b[^>]*id="${brand}_token"[^>]*>`))?.[0];
+    assert.ok(tokenInput, `${brand} token input must exist`);
+    assert.ok(tokenInput.includes('type="text"'), 'connector secrets must not form a browser login');
+    assert.ok(tokenInput.includes('-webkit-text-security: disc;'), 'secrets must stay masked even before CSS loads');
+    assert.ok(tokenInput.includes('autocomplete="off"'));
+    assert.ok(tokenInput.includes('spellcheck="false"'));
+  }
   assert.ok(!html.includes('id="Solar"'));
   assert.ok(!source.includes('monitoringapi.solaredge.com'));
   await context.loadSolarConnectors();

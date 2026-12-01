@@ -649,5 +649,12 @@
   "connector-preset-applied": "Preset applied to the form. Click Save to activate the changes.",
   "connector-pv-scale-help": "SF register 0 disables the SunSpec exponent.",
   "connector-password": "Mot de passe",
-  "connector-enabled": "Activé"
+  "connector-enabled": "Activé",
+  "lbl-download-popup-1": "=== MISE À JOUR -> TÉLÉCHARGER LES FICHIERS ? ===\n\nOK = Téléchargement des fichiers RNG.\nANNULER = Ne pas télécharger.\n\n > Étape suivante > Démarrer la mise à jour.",
+  "lbl-download-popup-2": "=== MISE À JOUR -> DÉMARRER ===\n\nVoulez vous démarrer la mise à jour?",
+  "dict_compileoptions": "Options de compilation",
+  "dict_pv_modbus_hybrid": "Onduleur hybride (PV et batterie ; production PV journalière indisponible)",
+  "dsh-inverter-power": "Puissance onduleur",
+  "solar-unavailable": "Indisponible",
+  "connector-pv-hybrid-help": "La puissance AC d’un onduleur hybride inclut la batterie. La production PV journalière est indisponible dans ce mode. Les registres de batterie SolarEdge sur le même appareil sont reconnus automatiquement."
 }

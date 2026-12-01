@@ -43,7 +43,7 @@ const SQUARE_M_CUBED 	   = "\u33A5";
   const spinner 			= document.getElementById("loader");
 
 //---- frontend settings
-  let AMPS					= 25 	//waarde zekering (meestal 16, 25 of 35 ampere)
+  let AMPS					= 25 	//waarde hoofdzekering per fase in ampere
   let Injection				= false	//teruglevering energie false = bepaalt door de data uit slimme meter, true = altijd aan
   let Phases				= 0		//aantal fases (0=auto, 1,2,3) voor de berekening van de totale maximale stroom Imax = fases * AMPS
   let HeeftGas				= false	//gasmeter aanwezig, wordt door de slimme meter bepaald
@@ -958,10 +958,22 @@ function UpdateSolar(){
 		console.log("json.total.daily: "+ json.total.daily);
 		console.log("json.total.actual: "+ json.total.actual);
 		console.log("json.Wp: "+ json.Wp);
-		trend_solar.data.datasets[0].data=[json.total.actual,json.Wp-json.total.actual];	
-		trend_solar.options.title.text = Number(json.total.actual).toLocaleString('nl-NL', {minimumFractionDigits: 0, maximumFractionDigits: 0} )+" W";
+		const actual = json.total.actual;
+		const gaugePower = Math.min(Math.max(0, Number(actual) || 0), json.Wp);
+		trend_solar.data.datasets[0].data=[gaugePower,Math.max(0,json.Wp-gaugePower)];
+		trend_solar.options.title.text = actual == null ? t("solar-unavailable")
+			: Number(actual).toLocaleString('nl-NL', {minimumFractionDigits: 0, maximumFractionDigits: 0} )+" W";
+		const title = document.getElementById('dash_solar_title');
+		if (title) {
+			title.dataset.i18nKey = json.hybrid ? "dsh-inverter-power" : "dsh-solar-production";
+			title.textContent = t(title.dataset.i18nKey);
+			title.classList.toggle("solar-hybrid-title", Boolean(json.hybrid));
+		}
 		trend_solar.update();
-		document.getElementById('dash_solar_p').innerHTML = formatValue(json.total.daily/1000.0);
+		const daily = document.getElementById('dash_solar_p');
+		const dailyUnavailable = json.total.daily == null || json.daily_available === false;
+		daily.textContent = dailyUnavailable ? t("solar-unavailable") : formatValue(json.total.daily/1000.0);
+		daily.classList.toggle("solar-unavailable", dailyUnavailable);
 		refreshSolarSelfUse();
 		setDashboardWidgetAvailable("dash_solar", true);
 	} else {
@@ -2044,7 +2056,7 @@ function deviceHardwareRevision(revision) {
 }
 
 function deviceHardwareLabel(obj) {
-  if (obj.hardware === "W1MC" && obj.hardware_revision !== undefined) {
+  if (["W1MC", "W1MC-HAN", "W1MC-BASE"].includes(obj.hardware) && obj.hardware_revision !== undefined) {
     const revision = Number(obj.hardware_revision) > 0 ? deviceHardwareRevision(obj.hardware_revision) : "1";
     return `${obj.hardware} V${revision}`;
   }
@@ -2053,7 +2065,7 @@ function deviceHardwareLabel(obj) {
 
 function addDeviceHardwareRows(container, obj) {
   addDeviceInfoRow(container, td("hardware"), deviceHardwareLabel(obj));
-  if (obj.hardware !== "W1MC" && Number(obj.hardware_revision) > 0) {
+  if (!["W1MC", "W1MC-HAN", "W1MC-BASE"].includes(obj.hardware) && Number(obj.hardware_revision) > 0) {
     addDeviceInfoRow(container, t("sysinfo-hardware-revision"), `V${deviceHardwareRevision(obj.hardware_revision)}`);
   }
   if (Array.isArray(obj.hardware_features) && obj.hardware_features.length) {
@@ -4419,6 +4431,7 @@ function initModbusMonitorControls() {
 				{ v: 9, t: "Phoenix Contact EEM-XM3xx" },
 				{ v: 15, t: "Fronius SunSpec 203" },
 				{ v: 16, t: "EM24-TCP" },
+				{ v: 17, t: "EM24-TCP (L1-L3-L2)" },
 			  ];
 			
 			  const sel = document.createElement("select");
@@ -4462,8 +4475,14 @@ function initModbusMonitorControls() {
 			else if (i === "fuse") {
 			  const FUSES = [
 				{ v: 16, t: "16A" },
+				{ v: 20, t: "20A" },
 				{ v: 25, t: "25A" },
-				{ v: 35, t: "35A" }
+				{ v: 32, t: "32A" },
+				{ v: 35, t: "35A" },
+				{ v: 40, t: "40A" },
+				{ v: 50, t: "50A" },
+				{ v: 63, t: "63A" },
+				{ v: 80, t: "80A" }
 			  ];
 
 			  const sel = document.createElement("select");

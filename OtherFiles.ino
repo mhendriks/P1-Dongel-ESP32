@@ -8,6 +8,24 @@
 ***************************************************************************      
 */
 
+// Main-fuse rating in amperes per phase; used for the dashboard current gauge.
+static uint8_t normalizeMainFuse(int value) {
+  switch (value) {
+    case 16:
+    case 20:
+    case 25:
+    case 32:
+    case 35:
+    case 40:
+    case 50:
+    case 63:
+    case 80:
+      return static_cast<uint8_t>(value);
+    default:
+      return 25;
+  }
+}
+
 bool GetFile(String filename, String path ){
   if (!RngFileWriteAllowed(filename.c_str())) return false;
   WiFiClient client;
@@ -292,8 +310,7 @@ void readSettings(bool show)
   settingsBackfillNeeded = settingsBackfillNeeded || !doc["Fuse"].is<int>() || !doc["Phases"].is<int>() ||
                             !doc["CTFactor"].is<int>() || !doc["VTFactor"].is<int>();
   if (doc["Fuse"].is<int>()) {
-    uint8_t newFuse = doc["Fuse"];
-    settingFuse = (newFuse == 16 || newFuse == 25 || newFuse == 35) ? newFuse : 25;
+    settingFuse = normalizeMainFuse(doc["Fuse"].as<int>());
   }
   if (doc["Phases"].is<int>()) settingPhases = constrain(doc["Phases"].as<int>(), 0, 3);
 
@@ -414,8 +431,7 @@ void updateSetting(const char *field, const char *newValue)
     if (bMeentEnabled) MeentConfigChanged();
   }
   if (!stricmp(field, "fuse")) {
-    uint8_t newFuse = String(newValue).toInt();
-    settingFuse = (newFuse == 16 || newFuse == 25 || newFuse == 35) ? newFuse : 25;
+    settingFuse = normalizeMainFuse(String(newValue).toInt());
   }
   if (!stricmp(field, "phases")) {
     settingPhases = constrain(String(newValue).toInt(), 0, 3);

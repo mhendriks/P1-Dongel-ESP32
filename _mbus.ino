@@ -36,17 +36,25 @@ void handleVictronModbus() {
 }
 void pvModbusConfigChanged() {
   const ConnectorField fields[] = {pvModbusConfig.power, pvModbusConfig.energy};
-  pvModbusClient.configure(pvModbusConfig, fields, 2, true);
+  pvModbusClient.configure(pvModbusConfig, fields, 2, true, true);
   invalidateModbusPv();
 }
 void setupModbusPv() { pvModbusConfigChanged(); }
 void handleModbusPv() {
   double values[3];
-  if (pvModbusClient.poll(netw_state == NW_ETH || netw_state == NW_WIFI, values)) {
-    if (values[0] >= 0 && values[0] <= UINT32_MAX && values[1] >= 0 && values[1] <= 1e15) {
-      updateModbusPv(values[0], values[1]);
+  uint8_t updated = 0;
+  if (!pvModbusClient.poll(netw_state == NW_ETH || netw_state == NW_WIFI, values, &updated)) return;
+  if (updated & 1) {
+    if (isfinite(values[0]) && values[0] >= INT32_MIN && values[0] <= INT32_MAX) {
+      updateModbusPvPower(values[0]);
       pvModbusClient.sampleAccepted();
-    } else pvModbusClient.sampleRejected(values[0] < 0 || values[0] > UINT32_MAX ? 0 : 1);
+    } else pvModbusClient.sampleRejected(0);
+  }
+  if (updated & 2) {
+    if (isfinite(values[1]) && values[1] >= 0 && values[1] <= 1e15) {
+      updateModbusPvEnergy(values[1]);
+      pvModbusClient.sampleAccepted();
+    } else pvModbusClient.sampleRejected(1);
   }
 }
 
@@ -289,6 +297,7 @@ static uint16_t activeRecipeMaxReg = 0;
 static bool activeRecipeLswFirst = false;
 static bool activeRecipeZeroFill = false;
 static constexpr int kModbusMappingEm24Tcp = 16;
+static constexpr int kModbusMappingEm24TcpL1L3L2 = 17;
 static constexpr int kModbusMappingFroniusSunSpec203 = 15;
 
 #include "_mbus_mapping.h"
@@ -791,6 +800,7 @@ static bool loadPresetRecipes(int mappingChoice) {
     case 9:
       return loadActiveRecipes(kPhoenixEemXm3xxRecipes, sizeof(kPhoenixEemXm3xxRecipes) / sizeof(kPhoenixEemXm3xxRecipes[0]));
     case kModbusMappingEm24Tcp:
+    case kModbusMappingEm24TcpL1L3L2:
       // EM24 requests are handled per 16-bit register below. Keep a valid
       // recipe set here so the generic mapping state remains initialized.
       return loadActiveRecipes(kEm24TcpRecipes, sizeof(kEm24TcpRecipes) / sizeof(kEm24TcpRecipes[0]));
@@ -906,6 +916,8 @@ static uint16_t readEm24Register(uint16_t address) {
   if (address >= 0x0028 && address <= 0x0029) {
     return em24Word(em24TotalPower(), 0x0028, address);
   }
+  // EM24 INT16: -1 denotes L1-L3-L2; 0 denotes L1-L2-L3.
+  if (address == 0x0032) return threePhase && SelMap == kModbusMappingEm24TcpL1L3L2 ? 0xFFFFu : 0;
   if (address == 0x0033) return 500;
   if (address >= 0x0034 && address <= 0x0035) {
     return em24Word((uint32_t)em24ScaledValue(MbSource::energy_delivered_total_kwh, 10), 0x0034, address);
@@ -982,7 +994,7 @@ static ModbusMessage MBusHandleRequestInternal(ModbusMessage request, uint8_t tr
     Debugf("--MODBUS actual snapshot: %s\n", actualJson.c_str());
 #endif
 
-    if (SelMap == kModbusMappingEm24Tcp) {
+    if (SelMap == kModbusMappingEm24Tcp || SelMap == kModbusMappingEm24TcpL1L3L2) {
       return handleEm24Read(request, transport, address, words);
     }
 

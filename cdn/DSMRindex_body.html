@@ -744,6 +744,7 @@
           <p data-i18n-key="connector-preset-help">Vult poort, unit-ID en mappervelden in. Je kunt alles daarna aanpassen. Klik op Opslaan om de wijzigingen actief te maken.</p>
         </div>
         <div id="connector_pv_connection" class="settings-card"><h3 data-i18n-key="connector-connection">Modbus TCP-verbinding</h3></div>
+        <p data-i18n-key="connector-pv-hybrid-help">Bij een hybride omvormer omvat het AC-vermogen ook de accu. De PV-dagopbrengst is dan niet beschikbaar. SolarEdge-accuregisters op hetzelfde apparaat worden automatisch herkend.</p>
         <div id="connector_pv_mapping" class="settings-card"><h3 data-i18n-key="connector-mapper">Mapper</h3></div>
         <p data-i18n-key="connector-pv-scale-help">SF-register 0 schakelt de SunSpec-exponent uit.</p>
         <p data-i18n-key="connector-pv-day-help">De dagproductie wordt berekend vanaf de eerste totaalstand van de dag en blijft behouden na een herstart. Op de eerste installatiedag telt alleen productie vanaf de eerste meting mee.</p>
@@ -754,7 +755,7 @@
           <fieldset disabled>
             <div class="settingDiv"><label for="enphase_enabled" data-i18n-key="connector-enabled">Ingeschakeld</label><input id="enphase_enabled" name="enabled" type="checkbox"></div>
             <div class="settingDiv"><label for="enphase_url" data-i18n-key="sol-url">Gateway URL:</label><input id="enphase_url" name="gateway-url" type="url" maxlength="512"></div>
-            <div class="settingDiv"><label for="enphase_token" data-i18n-key="sol-token">Token</label><input id="enphase_token" name="token" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false" autocapitalize="none"></div>
+            <div class="settingDiv"><label for="enphase_token" data-i18n-key="sol-token">Token</label><input id="enphase_token" name="token" type="text" class="connector-secret" style="-webkit-text-security: disc;" maxlength="4096" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
             <div class="settingDiv"><label for="enphase_wp" data-i18n-key="sol-wp">Systeemvermogen (Wp):</label><input id="enphase_wp" name="wp" type="number" min="0" max="4294967295" step="1" required></div>
             <div class="settingDiv"><label for="enphase_interval" data-i18n-key="sol-interval">Update interval (seconden):</label><input id="enphase_interval" name="refresh-interval" type="number" min="60" max="86400" step="1" required></div>
           </fieldset>
@@ -766,7 +767,7 @@
           <fieldset disabled>
             <div class="settingDiv"><label for="sma_enabled" data-i18n-key="connector-enabled">Ingeschakeld</label><input id="sma_enabled" name="enabled" type="checkbox"></div>
             <div class="settingDiv"><label for="sma_url" data-i18n-key="sol-url">Gateway URL:</label><input id="sma_url" name="gateway-url" type="url" maxlength="512"></div>
-            <div class="settingDiv"><label for="sma_token" data-i18n-key="connector-password">Wachtwoord</label><input id="sma_token" name="token" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false" autocapitalize="none"></div>
+            <div class="settingDiv"><label for="sma_token" data-i18n-key="connector-password">Wachtwoord</label><input id="sma_token" name="token" type="text" class="connector-secret" style="-webkit-text-security: disc;" maxlength="4096" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
             <div class="settingDiv"><label for="sma_wp" data-i18n-key="sol-wp">Systeemvermogen (Wp):</label><input id="sma_wp" name="wp" type="number" min="0" max="4294967295" step="1" required></div>
             <div class="settingDiv"><label for="sma_interval" data-i18n-key="sol-interval">Update interval (seconden):</label><input id="sma_interval" name="refresh-interval" type="number" min="15" max="86400" step="1" required></div>
           </fieldset>
@@ -778,7 +779,7 @@
           <fieldset disabled>
             <div class="settingDiv"><label for="omniksol_enabled" data-i18n-key="connector-enabled">Ingeschakeld</label><input id="omniksol_enabled" name="enabled" type="checkbox"></div>
             <div class="settingDiv"><label for="omniksol_url" data-i18n-key="sol-url">Gateway URL:</label><input id="omniksol_url" name="gateway-url" type="url" maxlength="512"></div>
-            <div class="settingDiv"><label for="omniksol_token" data-i18n-key="sol-token">Token</label><input id="omniksol_token" name="token" type="password" maxlength="4096" autocomplete="new-password" spellcheck="false" autocapitalize="none"></div>
+            <div class="settingDiv"><label for="omniksol_token" data-i18n-key="sol-token">Token</label><input id="omniksol_token" name="token" type="text" class="connector-secret" style="-webkit-text-security: disc;" maxlength="4096" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
             <div class="settingDiv"><label for="omniksol_wp" data-i18n-key="sol-wp">Systeemvermogen (Wp):</label><input id="omniksol_wp" name="wp" type="number" min="0" max="4294967295" step="1" required></div>
             <div class="settingDiv"><label for="omniksol_interval" data-i18n-key="sol-interval">Update interval (seconden):</label><input id="omniksol_interval" name="refresh-interval" type="number" min="15" max="86400" step="1" required></div>
           </fieldset>
@@ -1143,7 +1144,7 @@
         </div>
 		</a>
         <div class=card id=dash_solar data-widget="dash_solar" style="display:none">
-            <h1 id=dash_solar_h style="background:#f7b638"><span class="iconify" data-icon="mdi-solar-power-variant"></span><span data-i18n-key="dsh-solar-production">Productie<span></h1>
+            <h1 id=dash_solar_h style="background:#f7b638"><span class="iconify" data-icon="mdi-solar-power-variant"></span><span id="dash_solar_title" data-i18n-key="dsh-solar-production">Productie</span></h1>
             <canvas class="chart-container" id="container-solar"></canvas>
 			<div id=legenda style="padding-top:25px">
 			</div>

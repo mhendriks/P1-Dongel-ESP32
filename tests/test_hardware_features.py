@@ -39,36 +39,35 @@ void MBSetTermination(int) {}
         source += helper[helper.index('enum ModuleType : int8_t'):helper.index('// old device mapping')]
         source += r"""
 int main() {
-  HardwareType = W1MC;
-  for (uint16_t rev : {0, 100, 102, 199, 200, 201, 299, 300, 301, 399}) {
-    HardwareVersion = rev;
-    const int generation = rev / 100;
-    assert(hardwareHasFixedRS485() == (generation == 3));
-    assert(hardwareHasHanNve() == (generation != 2));
-    assert(hardwareSlotCount() == (generation == 3 ? 0 : 1));
-  }
-  for (int type = UNDETECTED; type <= W1MC; ++type) {
+  static_assert(W1MC == 12 && W1MC_HAN == 14 && W1MC_BASE == 15, "eFuse IDs");
+  for (int type = UNDETECTED; type <= W1MC_BASE; ++type) {
+    if (type == RESERVED_13) continue;
     HardwareType = static_cast<HWtype>(type);
-    HardwareVersion = 102;
-    assert(hardwareHasFixedRS485() == (type == NRGDH || type == D1MC));
-    assert(hardwareHasHanNve() == (type == NRGDH || type == D1MC || type == W1MC));
-    const int slots = type == NRGD || type == W1MC ? 1 : type == P1U || type == P1UX2 ? 2 : 0;
-    assert(hardwareSlotCount() == slots);
+    for (uint16_t rev : {0, 102, 200, 300}) {
+      HardwareVersion = rev;
+      assert(hardwareHasFixedRS485() == (type == NRGDH || type == D1MC || type == W1MC_HAN));
+      assert(hardwareHasHanNve() == (type == NRGDH || type == D1MC || type == W1MC || type == W1MC_HAN));
+      const int slots = type == NRGD || type == W1MC || type == W1MC_BASE ? 1 : type == P1U || type == P1UX2 ? 2 : 0;
+      assert(hardwareSlotCount() == slots);
+    }
   }
-  // A fixed RS485 has no module sense inputs; use the board's bus pins directly.
-  HardwareType = W1MC;
-  HardwareVersion = 300;
-  DetectModule();
-  assert(senseReads == 0);
-  assert(modType[0] == MOD_RS485);
-  assert(mb_rx == 7 && mb_tx == 5 && mb_rts == 6);
-  HardwareVersion = 200;
-  DetectModule();
-  assert(senseReads == 2);
-  assert(modType[0] == MOD_NONE);
+  for (auto type : {W1MC, W1MC_HAN, W1MC_BASE}) {
+    HardwareType = type;
+    HardwareVersion = 102;
+    senseReads = 0;
+    readValues[21] = 1; readValues[20] = 1;
+    DetectModule();
+    assert(senseReads == 2);
+    assert(modType[0] == MOD_RS485);
+    assert(mb_rx == 7 && mb_tx == 5 && mb_rts == 6);
+    assert(DEVCONF().p1_in_rx == 1 && DEVCONF().p1_out_tx == 4);
+    assert(DEVCONF().rgb == 8 && DEVCONF().p1_out_dtr == 10);
+    readValues[21] = 0; readValues[20] = 0;
+  }
   HardwareType = P1UX2;
+  senseReads = 0;
   DetectModule();
-  assert(senseReads == 6);
+  assert(senseReads == 4);
   assert(modType[0] == MOD_NONE && modType[1] == MOD_NONE);
   // Each actual slot uses connector pin 4 (mb_tx), not the water/RX pin.
   for (int configIndex : {0, 1, 2, 4}) {
