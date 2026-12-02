@@ -20,9 +20,13 @@ class HybridSolarTest(unittest.TestCase):
 #include <cstring>
 #include <cmath>
 #include <cassert>
+#include <ctime>
 constexpr int RNG_DAYS_VALUE_COUNT = 7;
 struct RingRecord { char date[9] = {}; float values[7] = {}; };
 bool EnableHistory = true, DashDayHistoryReady = false;
+struct { bool FirstUse = false; } P1Status;
+time_t newT = 0;
+void epochToTimestamp(time_t, char*, int8_t) { assert(false); }
 RingRecord DashDayHistory[4];
 uint32_t dailyWh = UINT32_MAX;
 uint32_t totalSolarDailyWhForTimestamp(const char*) { return dailyWh; }

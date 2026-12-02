@@ -108,6 +108,15 @@ void updateDashDayHistoryFromSnapshot(const char* prevTimestamp, const char* cur
   currentDay.values[6] = solarWh == UINT32_MAX ? -1.0f : solarWh / 1000.0f;
   if (isEmptyRingRecord(currentDay)) return;
 
+  // FirstUse backfills yesterday on disk. Seed the dashboard cache with the
+  // same baseline too, before it can publish a ready history response.
+  if (P1Status.FirstUse && isEmptyRingRecord(DashDayHistory[1])) {
+    char timestamp[20] = "";
+    epochToTimestamp(newT - 86400, timestamp, sizeof(timestamp));
+    fillRingRecordFromSnapshot(DashDayHistory[1], timestamp, values);
+    if (DashDayHistory[1].values[6] >= 0) DashDayHistory[1].values[6] = 0.0f;
+  }
+
   if (isEmptyRingRecord(DashDayHistory[0])) {
     copyRingRecord(DashDayHistory[0], currentDay);
     DashDayHistoryReady = true;

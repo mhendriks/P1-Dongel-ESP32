@@ -78,6 +78,7 @@ let TotalAmps=0.0,minKW = 0.0, maxKW = 0.0,minV = 0.0, maxV = 0.0, Pmax,Gmax, Wm
 let hist_arrW=[4], hist_arrG=[4], hist_arrPa=[4], hist_arrPi=[4], hist_arrP=[4]; //berekening verbruik
 let day = 0;
 let DailyHistoryReady = false;
+let dashboardHistoryFallback = {day: "", data: null, pending: false, retryAfter: 0, json: null};
 
 function getTimestampDayKey(timestampValue) {
   if (typeof timestampValue !== "string" || timestampValue.length < 6) return 0;
@@ -1282,6 +1283,7 @@ function refreshDashboard(json){
 		}
 
 		if (!DailyHistoryReady) {
+		  if (dashboardHistoryFallback.json) loadDashboardHistoryFallback();
 		  Pi_today = 0;
 		  Pd_today = 0;
 		  resetDashboardDailyValues();
@@ -1363,21 +1365,93 @@ function UpdateDash()
 	if (objDAL.getDashLive()?.timestamp) refreshDashboard(objDAL.getDashLive());
 }
 
+function dashboardHistoryDayKey(day, offset = 0) {
+	if (!/^\d{6}$/.test(day)) return "";
+	const date = new Date(Date.UTC(2000 + Number(day.slice(0, 2)), Number(day.slice(2, 4)) - 1, Number(day.slice(4, 6)) + offset));
+	return date.toISOString().slice(2, 10).replace(/-/g, "");
+}
+
+function validDashboardHistoryRecord(record, day) {
+	return /^\d{8}$/.test(record?.date) && record.date !== "20000000"
+		&& (!day || record.date.slice(0, 6) === day);
+}
+
+function loadDashboardHistoryFallback() {
+	const state = dashboardHistoryFallback;
+	if (!state.day || state.data || state.pending || Date.now() < state.retryAfter) return;
+	state.pending = true;
+	// Raw history uses unscaled kWh, unlike the dashboard API. Scale only when
+	// applying it, using the same CT/VT factor as the history pages.
+	fetch("/RNGdays.json", {cache: "no-store"})
+		.then(response => {
+			if (!response.ok) throw new Error("HTTP " + response.status);
+			return response.json();
+		})
+		.then(data => {
+			if (!Array.isArray(data?.data)) throw new Error("Missing day history");
+			const yesterday = dashboardHistoryDayKey(state.day, -1);
+			if (!data.data.some(record => validDashboardHistoryRecord(record, yesterday)
+				&& Array.isArray(record.values) && record.values.length >= 6
+				&& record.values.slice(0, 6).every(Number.isFinite))) {
+				throw new Error("Missing dashboard baseline");
+			}
+			state.data = data.data;
+			if (dashboardHistoryFallback === state && state.json) applyDashHistory(state.json);
+		})
+		.catch(error => {
+			state.retryAfter = Date.now() + 30000;
+			console.log("Dashboard history fallback: " + error.message);
+		})
+		.finally(() => { state.pending = false; });
+}
+
 function applyDashHistory(json) {
-	const days = json?.days || [];
-	if (!days.length) {
+	let days = json?.days || [];
+	let ready = json?.ready !== false;
+	// Only memory payloads need the compatibility fallback. Disk history already
+	// enters here from refreshHistData(), with its energy values scaled.
+	if (json?.source !== "file") {
+		const timestamp = objDAL.getDashLive()?.timestamp?.value ?? objDAL.getDashLive()?.timestamp;
+		const day = typeof timestamp === "string" && /^\d{6}/.test(timestamp) ? timestamp.slice(0, 6)
+			: (validDashboardHistoryRecord(days[0]) ? days[0].date.slice(0, 6) : "");
+		if (day && !validDashboardHistoryRecord(days[1], dashboardHistoryDayKey(day, -1))) {
+			if (dashboardHistoryFallback.day !== day) {
+				dashboardHistoryFallback = {day, data: null, pending: false, retryAfter: 0, json: null};
+			}
+			dashboardHistoryFallback.json = json;
+			if (!dashboardHistoryFallback.data) {
+				DailyHistoryReady = false;
+				loadDashboardHistoryFallback();
+				return;
+			}
+			days = Array.from({length: 4}, (_, i) => {
+				const key = dashboardHistoryDayKey(day, -i);
+				if (validDashboardHistoryRecord(days[i], key)) return days[i];
+				const record = dashboardHistoryFallback.data.find(record => validDashboardHistoryRecord(record, key));
+				return record && {...record, values: record.values.map((value, index) => index < 4 ? value * MeterEnergyFactor : value)};
+			});
+			ready = true;
+		} else {
+			dashboardHistoryFallback.json = null;
+		}
+	}
+	if (!ready || !days.length) {
 		DailyHistoryReady = false;
 		return;
 	}
 
 	for (let i = 0; i < 4; i++) {
-		const values = days[i]?.values || [];
-		hist_arrG[i] = values[4] ?? 0;
-		hist_arrW[i] = values[5] ?? 0;
-		hist_arrPa[i] = (values[0] ?? 0) + (values[1] ?? 0);
-		hist_arrPi[i] = (values[2] ?? 0) + (values[3] ?? 0);
+		const record = days[i];
+		const values = record?.values || [];
+		const valid = /^\d{8}$/.test(record?.date) && record.date !== "20000000";
+		const value = index => valid && Number.isFinite(values[index]) ? values[index] : null;
+		const total = (a, b) => value(a) !== null && value(b) !== null ? value(a) + value(b) : null;
+		hist_arrG[i] = value(4);
+		hist_arrW[i] = value(5);
+		hist_arrPa[i] = total(0, 1);
+		hist_arrPi[i] = total(2, 3);
 	}
-	DailyHistoryReady = true;
+	DailyHistoryReady = [hist_arrPa, hist_arrPi, hist_arrG, hist_arrW].some(values => values[0] !== null || values[1] !== null);
 
 	if (activeTab === "bDashTab" && objDAL.getDashLive()?.timestamp) {
 		refreshDashboard(objDAL.getDashLive());
@@ -1387,15 +1461,14 @@ function applyDashHistory(json) {
 //bereken verschillen gas, afname, teruglevering en totaal
 function calculateDifferences(curval, hist_arr, factor)
 {
-  let out = []  
+  let out = [];
   for(let i=0; i<3; i++)
   {
-    if (i==0) 
-      out[0] = (curval - hist_arr[1]) * factor;
-    else 
-      out[i] = (hist_arr[i] - hist_arr[i+1]) * factor;
-
-    if (out[i] < 0) out[i] = 0;
+    // Missing records are not zero meter readings. Older firmware can publish
+    // only today's snapshot after FirstUse; use that as a partial-day baseline.
+    const start = i === 0 && !Number.isFinite(hist_arr[1]) ? hist_arr[0] : hist_arr[i+1];
+    const end = i === 0 ? curval : hist_arr[i];
+    out[i] = Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, (end - start) * factor) : 0;
   }
   return out;
 }
@@ -3056,20 +3129,11 @@ function refreshHistData(type) {
 				if (activeTab === "bDaysTab") {
 					presentationType === "TAB" ? showHistTable(data, "Days") : showHistGraph(data, "Days");
 				}
-			// Extra logica voor dashboard
-			let act_slot = data.actSlot;
-			for (let i = 0; i < 4; i++) {
-				let tempslot = math.mod(act_slot - i, data.data.length);
-				let values = data.data[tempslot].values;
-				hist_arrG[i] = values[4];
-				hist_arrW[i] = values[5];
-				hist_arrPa[i] = (values[0] + values[1]) * MeterEnergyFactor;
-				hist_arrPi[i] = (values[2] + values[3]) * MeterEnergyFactor;
-				}
-				DailyHistoryReady = true;
-				if (activeTab === "bDashTab" && objDAL.getDashLive()?.timestamp) {
-					refreshDashboard(objDAL.getDashLive());
-				}
+			// Use the same missing-record handling for disk and memory history.
+			applyDashHistory({source: "file", days: Array.from({length: 4}, (_, i) => {
+				const record = data.data[math.mod(data.actSlot - i, data.data.length)];
+				return {...record, values: record.values.map((value, index) => index < 4 ? value * MeterEnergyFactor : value)};
+			})});
 				break;
 
 		case "Months":

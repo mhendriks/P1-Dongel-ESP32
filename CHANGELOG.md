@@ -1,5 +1,18 @@
 # Release notes
 
+## 5.11.4
+
+### Fixed
+
+- Fresh installations seed the dashboard memory cache with the same initial
+  meter readings as the history files. Refreshing the dashboard no longer
+  shows lifetime electricity and gas totals as today's usage. Missing history
+  records are no longer treated as zero meter readings by the dashboard.
+- The CDN dashboard automatically loads the saved day history when older
+  5.11 firmware omits the initial baseline from its memory cache. Existing
+  users receive the correct daily usage after loading the updated interface,
+  without an OTA update or having to visit a history page first.
+
 ## 5.11.3
 
 ### Added
