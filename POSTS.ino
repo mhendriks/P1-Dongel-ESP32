@@ -44,10 +44,36 @@ uint32_t webhookLastPostMs = 0;
 bool webhookPostPending = false;
 // The HTTP worker writes this while the LED task and API read it.
 static std::atomic<int> webhookLastHttpStatus{0};
+// Diagnostic counter since boot; read timeouts do not open a file-log outage.
+static std::atomic<uint32_t> webhookReadTimeouts{0};
 static time_t webhookLastSuccessfulPost = 0;
+static constexpr int32_t POST_CONNECT_TIMEOUT_MS = 5000;
+static constexpr uint16_t POST_READ_TIMEOUT_MS = 5000;
+static constexpr unsigned long POST_TLS_TIMEOUT_S = 10;
 
 int HttpPostLastStatus() {
   return webhookLastHttpStatus.load(std::memory_order_relaxed);
+}
+
+static void reportPostResult(int status, const char* messageType, uint32_t elapsedMs) {
+  webhookLastHttpStatus = status;
+  if (status == HTTPC_ERROR_READ_TIMEOUT)
+    webhookReadTimeouts.fetch_add(1, std::memory_order_relaxed);
+  DebugVerboseTf("POST %s: result %d; duration %lu ms; response timeouts (-11) since boot: %lu\r\n",
+                 messageType, status, (unsigned long)elapsedMs,
+                 (unsigned long)webhookReadTimeouts.load(std::memory_order_relaxed));
+  if (status == HTTPC_ERROR_READ_TIMEOUT) {
+    if (!Verbose1)
+      DebugTf("POST %s response timeout after %lu ms: -11; count since boot: %lu\r\n",
+              messageType, (unsigned long)elapsedMs,
+              (unsigned long)webhookReadTimeouts.load(std::memory_order_relaxed));
+    return;
+  }
+  if (status < 0) {
+    DebugTf("POST %s failed after %lu ms: %d (%s)\r\n", messageType, (unsigned long)elapsedMs, status, HTTPClient::errorToString(status).c_str());
+  } else if (status < 200 || status >= 300) {
+    DebugTf("POST %s failed after %lu ms: HTTP %d\r\n", messageType, (unsigned long)elapsedMs, status);
+  }
 }
 
 static constexpr const char* POST_NVS = "http_post";
@@ -112,6 +138,8 @@ static bool validPostUrl(const char* url) {
 // A local plain-HTTP mock is available only in a DEBUG build. Production
 // endpoints are HTTPS-only and always use the TLS transport.
 static bool webhookHttpBegin(HTTPClient& http, const char* url) {
+  http.setConnectTimeout(POST_CONNECT_TIMEOUT_MS);
+  http.setTimeout(POST_READ_TIMEOUT_MS);
   if (!validPostUrl(url)) return false;
 #ifdef DEBUG
   if (!strncmp(url, "http://", 7)) return http.begin(webhookPlainClient, url);
@@ -176,7 +204,9 @@ void AppendHttpPostStatus(JsonDocument& doc) {
        (settingHttpPostProvider == HTTP_POST_POWERC ? "powerc" : "generic"));
   if (!bHttpPostEnabled) doc["http_post_status"] = "uitgeschakeld";
   else if (lastStatus >= 200 && lastStatus < 300) doc["http_post_status"] = "verbonden";
-  else if (lastStatus < 0) doc["http_post_status"] = "verbindingsfout";
+  else if (lastStatus < 0) {
+    doc["http_post_status"] = "verbindingsfout (" + String(lastStatus) + ": " + HTTPClient::errorToString(lastStatus) + ")";
+  }
   else if (lastStatus) {
     char status[20];
     snprintf(status, sizeof(status), "HTTP %d", lastStatus);
@@ -198,6 +228,7 @@ static uint16_t kempIntervalS = KEMP_DEFAULT_INTERVAL_S;
 static bool kempStartupConfigPending = false;
 static bool kempStartupConfigQueued = false;
 static uint32_t kempStartupConfigDeadlineMs = 0;
+static uint32_t kempStartupConfigLastAttemptMs = 0;
 static constexpr uint32_t KEMP_SMART_METER_WAIT_MS = 15000;
 
 static void kempLoadConnectionSettings() {
@@ -244,11 +275,12 @@ static String kempResetReason() {
   return end < 0 ? lastReset.substring(start) : lastReset.substring(start, end);
 }
 
-static void kempLogPushFailure(const char* detail) {
+static void kempLogPushFailure(const char* detail, uint32_t elapsedMs) {
   if (kempPushFailed) return;
 
   char message[96];
-  snprintf(message, sizeof(message), "KEMP: push failed (%s); retrying every 60 sec", detail);
+  snprintf(message, sizeof(message), "KEMP: push failed (%s) after %lu ms; retry interval %u sec",
+           detail, (unsigned long)elapsedMs, kempIntervalS);
   LogFile(message, true);
   kempPushFailed = true;
 }
@@ -344,15 +376,15 @@ static String kempConfigJson(const char* ack = nullptr, const char* commandId = 
 }
 
 static bool kempPostJson(const char* url, const char* apiKey, const String& body, String* response = nullptr) {
-  if (!url || !*url || !apiKey || !*apiKey) { webhookLastHttpStatus = -1; return false; }
+  const uint32_t startedMs = millis();
+  if (!url || !*url || !apiKey || !*apiKey) { DebugTln(F("POST config: missing URL or API key")); reportPostResult(-1, "config", millis() - startedMs); return false; }
   HTTPClient http;
-  if (!webhookHttpBegin(http, url)) { webhookLastHttpStatus = -1; return false; }
-  http.setTimeout(15000);
+  if (!webhookHttpBegin(http, url)) { DebugTln(F("POST config: HTTP begin failed")); reportPostResult(-1, "config", millis() - startedMs); return false; }
   http.addHeader("Content-Type", "application/json");
   const int status = http.POST(body);
-  webhookLastHttpStatus = status;
   if (response) *response = http.getString();
   http.end();
+  reportPostResult(status, "config", millis() - startedMs);
   if (status >= 200 && status < 300) webhookLastSuccessfulPost = actT ? actT : time(nullptr);
   return status == HTTP_CODE_OK;
 }
@@ -430,6 +462,8 @@ static void kempApplyServerResponse(const String& response) {
 
 static void kempQueueStartupConfig() {
   if (!kempStartupConfigPending || kempStartupConfigQueued || netw_state == NW_NONE) return;
+  if (kempStartupConfigLastAttemptMs &&
+      (uint32_t)(millis() - kempStartupConfigLastAttemptMs) < (uint32_t)kempIntervalS * 1000UL) return;
   // `smID` is populated while parsing the first P1 telegram. Wait briefly so
   // the startup config can contain the actual smart-meter identification;
   // still send a schema-complete config when no telegram arrives.
@@ -440,6 +474,7 @@ static void kempQueueStartupConfig() {
 void KempStartupConfigFromWorker() {
   kempStartupConfigQueued = false;
   if (netw_state == NW_NONE || !kempStartupConfigPending) return;
+  kempStartupConfigLastAttemptMs = millis();
   if (kempSendConfig(kempUrl, kempApiKey)) kempStartupConfigPending = false;
 }
 #else
@@ -732,6 +767,7 @@ void PostWebhook() {
 }
 
 void PostWebhookFromWorker(const WorkerWebhookPayload& payload) {
+  const uint32_t postStartedMs = millis();
 #ifdef DEBUG
   webhookStartMs = millis();
 #endif
@@ -745,6 +781,7 @@ void PostWebhookFromWorker(const WorkerWebhookPayload& payload) {
   if (settingHttpPostProvider == HTTP_POST_KEMP || settingHttpPostProvider == HTTP_POST_GENERIC ||
       settingHttpPostProvider == HTTP_POST_POWERC ||
       (settingHttpPostProvider == HTTP_POST_MEENT && meentApiKey().length())) {
+    const uint32_t startedMs = millis();
     HTTPClient http;
     const bool isKemp = settingHttpPostProvider == HTTP_POST_KEMP;
     const bool isMeent = settingHttpPostProvider == HTTP_POST_MEENT;
@@ -752,7 +789,6 @@ void PostWebhookFromWorker(const WorkerWebhookPayload& payload) {
     int status = -1;
     String response;
     if (webhookHttpBegin(http, url)) {
-      http.setTimeout(15000);
       http.addHeader("Content-Type", "application/json");
       if (!isKemp && settingHttpPostAuth == 1 && strlen(settingHttpPostAuthKey))
         http.addHeader("Authorization", "Bearer " + String(settingHttpPostAuthKey));
@@ -763,12 +799,12 @@ void PostWebhookFromWorker(const WorkerWebhookPayload& payload) {
         http.addHeader(settingHttpPostExtraHeaderName, v);
       }
       status = http.POST(JsonWebhook(payload));
-      response = http.getString();
+      if (status > 0) response = http.getString();
       http.end();
     }
     if (factoryResetPending) { webhookPostPending = false; return; }
     const bool ok = status >= 200 && status < 300;
-    webhookLastHttpStatus = status;
+    reportPostResult(status, "sample", millis() - startedMs);
     if (ok) {
       webhookPostErrors = 0;
       webhookLastSuccessfulPost = payload.timestamp;
@@ -796,7 +832,7 @@ void PostWebhookFromWorker(const WorkerWebhookPayload& payload) {
           meentApiKeyState = MEENT_ERROR; meentApiKeyHttpStatus = status;
         }
       }
-      if (isKemp) { char detail[24]; snprintf(detail, sizeof(detail), "HTTP %d", status); kempLogPushFailure(detail); }
+      if (isKemp && status != HTTPC_ERROR_READ_TIMEOUT) { char detail[24]; snprintf(detail, sizeof(detail), "HTTP %d", status); kempLogPushFailure(detail, millis() - startedMs); }
     }
     webhookLastPostMs = millis();
     webhookPostPending = false;
@@ -871,7 +907,8 @@ void PostWebhookFromWorker(const WorkerWebhookPayload& payload) {
 #ifdef POST_KEMP
       char errorDetail[24];
       snprintf(errorDetail, sizeof(errorDetail), "HTTP %d", httpResponseCode);
-      kempLogPushFailure(errorDetail);
+      if (httpResponseCode != HTTPC_ERROR_READ_TIMEOUT)
+        kempLogPushFailure(errorDetail, millis() - postStartedMs);
 #endif
       webhookTlsClient.stop(); // hard reset van de TLS-socket zodat volgende call schoon start
       delay(10);
@@ -888,7 +925,7 @@ void PostWebhookFromWorker(const WorkerWebhookPayload& payload) {
     webhookPostErrors++;
     DebugTln(F("HTTP begin failed"));
 #ifdef POST_KEMP
-    kempLogPushFailure("HTTP begin");
+    kempLogPushFailure("HTTP begin", millis() - postStartedMs);
 #endif
     // begin() faalt? zorg ook hier dat de client schoon is
     webhookTlsClient.stop();
@@ -992,7 +1029,10 @@ void AppendMeentStatus(JsonDocument& doc) {
 
 void StartWebhook() {
   webhookTlsClient.setInsecure();
-  webhookTlsClient.setTimeout(10000);
+  webhookTlsClient.setTimeout(POST_READ_TIMEOUT_MS);
+  // The handshake has an independent timeout (seconds), not the HTTP read
+  // timeout. Leaving its SDK default would block the shared worker for 120s.
+  webhookTlsClient.setHandshakeTimeout(POST_TLS_TIMEOUT_S);
 #ifdef POST_MEENT
   // Queue provisioning after network, filesystem and the worker are ready.
   // It is non-blocking and only runs on a fresh/cleared API-key setting.

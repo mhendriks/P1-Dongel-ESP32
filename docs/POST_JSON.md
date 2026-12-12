@@ -30,8 +30,33 @@ dongle MAC ID.
 Production firmware accepts HTTPS endpoints only. A `DEBUG` build additionally
 accepts `http://` so a local mock server can be used during development.
 
-For KEMP select `"provider": "kemp"`; its endpoint must use HTTPS and its
-server response contract is documented in `KEMP_API.md`. Selecting MEENT in
+## KEMP: minimal configuration
+
+```json
+{
+  "enabled": true,
+  "provider": "kemp",
+  "url": "https://cegeproductions.nl/tload/TLA_P1_sample.php",
+  "interval": 60,
+  "auth_key": "<device-api-key>"
+}
+```
+
+Replace `<device-api-key>` with the device's actual key. A copy is available
+in `secrets-examples/kemp.post.json.example`; upload it as `/post.json` and
+restart the dongle.
+
+The KEMP provider always sends the agreed sample fields (when available),
+adds `message_type` and the JSON `api_key`, processes server `interval_s`
+and commands, and sends separate config messages. `payload`, `auth`,
+`auth_name`, `accept_interval`, and the extra-header settings are not used
+by KEMP and should be omitted. `interval` is the initial interval in seconds;
+the server can override it with `interval_s`.
+
+Production endpoints must use HTTPS. The server response contract is
+documented in `KEMP_API.md`.
+
+Selecting MEENT in
 the settings page retains its provisioning screens and writes MEENT's data
 endpoint and credentials to the same NVS connector.
 

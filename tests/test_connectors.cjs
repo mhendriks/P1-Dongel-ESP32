@@ -171,7 +171,7 @@ assert.equal(context.connectorSettingPane('mb_map'),null);
   }
   presetContext.initConnectorPresets();
   assert.equal(dirty.size,0,'opening the page must not apply defaults');
-  for (const [kind, presetId] of [['battery','victron-gx'], ['battery','solaredge-battery'], ['pv','solaredge-sunspec']]) {
+  for (const [kind, presetId] of [['battery','victron-gx'], ['battery','solaredge-battery'], ['pv','solaredge-sunspec'], ['pv','sma-pv']]) {
     const preset = presetContext.connectorPreset(kind, presetId);
     const select = nodes.get(`connector_${kind}_preset`);
     const button = nodes.get(`connector_${kind}_apply_preset`);
@@ -209,6 +209,14 @@ assert.equal(context.connectorSettingPane('mb_map'),null);
     assert.equal(typeof value==='boolean' ? input.checked : input.value,typeof value==='boolean' ? value : String(value),key);
     assert.equal(dirty.has(key),false);
   }
+  assert.deepEqual(JSON.parse(JSON.stringify(presetContext.connectorPreset('pv', 'sma-pv').values)), {
+    pv_modbus_port:502, pv_modbus_id:3,
+    pv_power_register:30775, pv_power_type:2, pv_power_scale:1, pv_power_swap:false,
+    pv_energy_register:30529, pv_energy_type:2, pv_energy_scale:1, pv_energy_swap:false,
+    pv_power_sf:0, pv_energy_sf:0
+  }, 'SMA PV must match the confirmed inverter mapping, clearing SolarEdge exponent registers');
+  const html = fs.readFileSync(`${__dirname}/../cdn/DSMRindex_body.html`, 'utf8');
+  assert.ok(html.includes('<option value="sma-pv">SMA PV</option>'));
   assert.equal(presetContext.connectorPresetFieldMatches({value:'1.0'},1),true);
   assert.equal(presetContext.connectorPresetFieldMatches({value:''},0),false);
   console.log('Battery/PV presets preserve connection settings and never send requests before Save');

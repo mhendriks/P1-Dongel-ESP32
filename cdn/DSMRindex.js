@@ -2267,10 +2267,17 @@ function renderDeviceInformation(obj, manifest) {
       "Actief",
       obj.http_post_provider || "generic",
       obj.http_post_interval_s ? `interval: ${obj.http_post_interval_s} s` : "",
-      obj.http_post_status || "wacht op verzending",
-      postLastSuccessText ? `laatst verzonden: ${postLastSuccessText}` : ""
+      obj.http_post_status || "wacht op verzending"
     ].filter(Boolean).join(" · ");
-    addDeviceInfoRow(containers.connections, "POST", post, "sysinfo-value-part");
+    const postValue = addDeviceInfoRow(containers.connections, "POST", post);
+    if (postValue) {
+      postValue.appendChild(document.createElement("br"));
+      const lastPost = document.createElement("span");
+      lastPost.textContent = postLastSuccessText
+        ? `laatst succesvol verzonden: ${postLastSuccessText}`
+        : "nog geen succesvolle verzending";
+      postValue.appendChild(lastPost);
+    }
   }
   ["eid_status", "paired"].forEach(key => addDeviceInfoRow(containers.connections, td(key), obj[key]));
   document.getElementById("sysinfo_connections_card")?.toggleAttribute("hidden", !containers.connections?.children.length);
@@ -4086,6 +4093,15 @@ function connectorPreset(kind, id) {
       battery_idle_code: 0, battery_charging_code: 1, battery_discharging_code: 2
     }
   };
+  if (kind === "pv" && id === "sma-pv") return {
+    id: "sma-pv",
+    values: {
+      pv_modbus_port: 502, pv_modbus_id: 3,
+      pv_power_register: 30775, pv_power_type: 2, pv_power_scale: 1, pv_power_swap: false,
+      pv_energy_register: 30529, pv_energy_type: 2, pv_energy_scale: 1, pv_energy_swap: false,
+      pv_power_sf: 0, pv_energy_sf: 0
+    }
+  };
   if (kind === "pv") return {
     id: "solaredge-sunspec",
     values: {
@@ -4100,7 +4116,7 @@ function connectorPreset(kind, id) {
 
 function connectorPresets(kind) {
   return kind === "battery" ? [connectorPreset(kind), connectorPreset(kind, "solaredge-battery")]
-    : [connectorPreset(kind)].filter(Boolean);
+    : [connectorPreset(kind), connectorPreset(kind, "sma-pv")].filter(Boolean);
 }
 
 function connectorPresetFieldMatches(input, value) {

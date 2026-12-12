@@ -549,7 +549,15 @@ void updateSetting(const char *field, const char *newValue)
   
   //booleans
   if (!stricmp(field, "led")) LEDenabled = (stricmp(newValue, "true") == 0?true:false); 
-  if (!stricmp(field, "hist")) EnableHistory = (stricmp(newValue, "true") == 0?true:false); 
+  if (!stricmp(field, "hist")) {
+    bool wasEnabled = EnableHistory;
+    EnableHistory = (stricmp(newValue, "true") == 0);
+    if (EnableHistory && !wasEnabled) {
+      // Match startup initialization so enabling storage needs no reboot.
+      CheckRingExists();
+      loadRNGDaysHistory();
+    }
+  }
   if (!stricmp(field, "auto_update") || !stricmp(field, "auto-update")) bAutoUpdate = (stricmp(newValue, "true") == 0?true:false);
   if (!stricmp(field, "water_enabl")) WtrMtr = (stricmp(newValue, "true") == 0?true:false);  
   if (!stricmp(field, "ha_disc_enabl")) EnableHAdiscovery = (stricmp(newValue, "true") == 0?true:false);  

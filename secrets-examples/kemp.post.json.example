@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "provider": "kemp",
+  "url": "https://cegeproductions.nl/tload/TLA_P1_sample.php",
+  "interval": 60,
+  "auth_key": "<device-api-key>"
+}

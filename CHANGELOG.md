@@ -1,5 +1,37 @@
 # Release notes
 
+## 5.11.5
+
+### Changed
+
+- Removed the SMA HTTP/webhook connector and its separate Connectors tab.
+  Existing `sma.json` files are ignored. Configure SMA through PV · Modbus TCP.
+- HTTP POST uses explicit timeouts: 5 seconds for connecting, 10 seconds
+  for the TLS handshake and 5 seconds for reading a response.
+- HTTP read timeouts (`-11`) are counted since boot and reported in Telnet
+  without creating file-log failure/recovery entries. Other POST failures
+  retain file logging and now include the elapsed request time.
+- POST status in System Information places the last successful transmission
+  on a separate line and shows connection error codes and descriptions.
+- Simplified the KEMP provisioning documentation and example to the minimal
+  provider-specific configuration.
+
+### Added
+
+- **SMA PV** preset with a user-confirmed mapping: port 502, unit ID 3,
+  uint32 power at 30775 and lifetime Wh at 30529, factor 1, no word swap
+  or SunSpec exponents. See [SMA setup and migration](docs/CONNECTORS.md#sma-pv-preset).
+- Verbose level 1 reports the result, duration and cumulative read-timeout
+  count after each POST, including successful requests.
+- Frequency register `0x2044` in the DTSU666 Modbus mapping (50 Hz).
+
+### Fixed
+
+- Enabling local meter storage immediately creates missing hour, day and
+  month history files and restores the day history, without requiring a reboot.
+- Disabled battery connectors no longer trigger automatic SolarEdge hybrid
+  recognition and hide PV daily yield. Explicit hybrid mode remains available.
+
 ## 5.11.4
 
 ### Fixed

@@ -354,7 +354,6 @@ void handleFileUpload()
     }
     if (upload.filename == "DSMRsettings.json") readSettings(false);
     if (uploadedFilename == "enphase.json" || uploadedFilename == "/enphase.json" ||
-        uploadedFilename == "sma.json" || uploadedFilename == "/sma.json" ||
         uploadedFilename == "omniksol.json" || uploadedFilename == "/omniksol.json") ReadSolarConfigs();
 #ifdef NETSWITCH
     if (upload.filename == "netswitch.json") readtriggers();

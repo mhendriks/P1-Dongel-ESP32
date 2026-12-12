@@ -706,7 +706,6 @@
         <button type="button" class="subtab-btn active" data-target="connector_battery" data-i18n-key="connector-battery">Accu · Modbus TCP</button>
         <button type="button" class="subtab-btn" data-target="connector_pv" data-i18n-key="connector-pv">PV · Modbus TCP</button>
         <button type="button" class="subtab-btn" data-target="connector_enphase">Enphase</button>
-        <button type="button" class="subtab-btn" data-target="connector_sma">SMA</button>
         <button type="button" class="subtab-btn" data-target="connector_omniksol">Omniksol</button>
       </div>
       <div id="connector_battery" class="connector-pane active">
@@ -738,6 +737,7 @@
             <select id="connector_pv_preset">
               <option value="custom" data-i18n-key="connector-preset-custom">Aangepast</option>
               <option value="solaredge-sunspec">SolarEdge SunSpec</option>
+              <option value="sma-pv">SMA PV</option>
             </select>
             <button type="button" id="connector_pv_apply_preset" data-i18n-key="connector-apply-preset" disabled>Preset toepassen</button>
           </div>
@@ -758,18 +758,6 @@
             <div class="settingDiv"><label for="enphase_token" data-i18n-key="sol-token">Token</label><input id="enphase_token" name="token" type="text" class="connector-secret" style="-webkit-text-security: disc;" maxlength="4096" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
             <div class="settingDiv"><label for="enphase_wp" data-i18n-key="sol-wp">Systeemvermogen (Wp):</label><input id="enphase_wp" name="wp" type="number" min="0" max="4294967295" step="1" required></div>
             <div class="settingDiv"><label for="enphase_interval" data-i18n-key="sol-interval">Update interval (seconden):</label><input id="enphase_interval" name="refresh-interval" type="number" min="60" max="86400" step="1" required></div>
-          </fieldset>
-        </form>
-      </div>
-      <div id="connector_sma" class="connector-pane">
-        <h3>PV · SMA</h3>
-        <form class="settings-card" data-solar-source="sma" autocomplete="off">
-          <fieldset disabled>
-            <div class="settingDiv"><label for="sma_enabled" data-i18n-key="connector-enabled">Ingeschakeld</label><input id="sma_enabled" name="enabled" type="checkbox"></div>
-            <div class="settingDiv"><label for="sma_url" data-i18n-key="sol-url">Gateway URL:</label><input id="sma_url" name="gateway-url" type="url" maxlength="512"></div>
-            <div class="settingDiv"><label for="sma_token" data-i18n-key="connector-password">Wachtwoord</label><input id="sma_token" name="token" type="text" class="connector-secret" style="-webkit-text-security: disc;" maxlength="4096" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
-            <div class="settingDiv"><label for="sma_wp" data-i18n-key="sol-wp">Systeemvermogen (Wp):</label><input id="sma_wp" name="wp" type="number" min="0" max="4294967295" step="1" required></div>
-            <div class="settingDiv"><label for="sma_interval" data-i18n-key="sol-interval">Update interval (seconden):</label><input id="sma_interval" name="refresh-interval" type="number" min="15" max="86400" step="1" required></div>
           </fieldset>
         </form>
       </div>

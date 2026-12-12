@@ -9,6 +9,7 @@
   { "register": 8210, "source": "net_power_total_kw", "scale": 10000, "type": "float" },
   { "register": 8212, "source": "net_power_l1_kw",    "scale": 10000, "type": "float" },
   { "register": 8214, "source": "net_power_l2_kw",    "scale": 10000, "type": "float" },
-  { "register": 8216, "source": "net_power_l3_kw",    "scale": 10000, "type": "float" }
+  { "register": 8216, "source": "net_power_l3_kw",    "scale": 10000, "type": "float" },
+  { "register": 8260, "source": "constant",           "scale": 1,    "type": "float", "value": 5000.0 }
 
 ]

@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(`${__dirname}/../cdn/DSMRindex.js`, 'utf8');
 const helpers = source.slice(source.indexOf('function solarConnectorConfig('), source.indexOf('function initConnectorUI('));
 const html = fs.readFileSync(`${__dirname}/../cdn/DSMRindex_body.html`, 'utf8');
-const forms = ['enphase', 'sma', 'omniksol'].map(solarSource => {
+const forms = ['enphase', 'omniksol'].map(solarSource => {
   const classes = new Set();
   const fields = Object.fromEntries(['enabled', 'gateway-url', 'token', 'wp', 'refresh-interval'].map(name =>
     [name, {type: name === 'enabled' ? 'checkbox' : 'text', value: '', checked: false}]));
@@ -45,9 +45,11 @@ vm.runInContext(helpers, context);
     assert.ok(tokenInput.includes('spellcheck="false"'));
   }
   assert.ok(!html.includes('id="Solar"'));
+  assert.ok(!html.includes('data-solar-source="sma"'));
+  assert.ok(!html.includes('data-target="connector_sma"'));
   assert.ok(!source.includes('monitoringapi.solaredge.com'));
   await context.loadSolarConnectors();
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 2);
   for (const form of forms) {
     assert.equal(form.fieldset.disabled, false);
     assert.equal(form.fields.token.value, 'saved-secret');
@@ -80,9 +82,9 @@ vm.runInContext(helpers, context);
   // Undo uses the last server-confirmed configuration.
   context.fillSolarConnector(form, JSON.parse(form.dataset.saved));
   assert.equal(form.fields.wp.value, 4000);
-  failSource = 'sma'; forms[1].fieldset.disabled = true;
+  failSource = 'omniksol'; forms[1].fieldset.disabled = true;
   await context.loadSolarConnectors();
   assert.equal(forms[1].fieldset.disabled, true, 'failed initial load must prevent accidental overwrite');
-  assert.match(status.textContent, /sma: HTTP 500/);
+  assert.match(status.textContent, /omniksol: HTTP 500/);
   console.log('HTTP PV connectors: existing configs, independent save, disable, Undo, errors and request races passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });

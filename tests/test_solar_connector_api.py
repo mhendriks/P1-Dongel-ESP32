@@ -38,13 +38,12 @@ template <> struct Converter<String> {
 };
 }
 using std::max;
-enum SolarSource { ENPHASE, SMA, OMNIKSOL };
+enum SolarSource { ENPHASE, OMNIKSOL };
 enum HTTPMethod { HTTP_GET, HTTP_POST, HTTP_DELETE };
 struct ApiRequestContext { HTTPMethod method; String pathArg; std::string body; };
 struct ApiResponse { int status; String contentType; String body; };
 std::map<std::string, std::string> disk;
 bool FSmounted = true, skipNetwork = false, failWrite = false, failRename = false;
-String _sma_sid;
 int queued = 0;
 void WorkerEnqueueSolarFetch() { ++queued; }
 void apiWsMarkLiveDirty() {}
@@ -90,39 +89,40 @@ struct {
         code += function(solar, 'uint32_t totalSolarInstalledWp(')
         code += r'''
 int main() {
-  disk["/sma.json"] = R"({"gateway-url":"http://sma","token":"old-password","wp":3500,"refresh-interval":30})";
-  ReadSolarConfig(SMA);
-  assert(SMAinv.Available && SMAinv.Wp == 3500 && SMAinv.Interval == 30);
-  auto get = handleSolarConnectorApi({HTTP_GET, "sma", ""});
+  disk["/omniksol.json"] = R"({"gateway-url":"http://omniksol","token":"old-password","wp":3500,"refresh-interval":30})";
+  ReadSolarConfig(OMNIKSOL);
+  assert(Omniksol.Available && Omniksol.Wp == 3500 && Omniksol.Interval == 30);
+  auto get = handleSolarConnectorApi({HTTP_GET, "omniksol", ""});
   assert(get.status == 200);
   JsonDocument current; assert(!deserializeJson(current, static_cast<std::string>(get.body)));
   assert(current["enabled"] == true && current["token"] == "old-password");
-  SMAinv.Actual = 900; SMAinv.Daily = 4500;
-  const std::string disabled = R"({"enabled":false,"gateway-url":"http://sma","token":"old-password","wp":3500,"refresh-interval":15})";
-  assert(handleSolarConnectorApi({HTTP_POST,"sma",disabled}).status == 200);
-  assert(!SMAinv.Available && SMAinv.Actual == 0 && SMAinv.Daily == 0);
-  assert(SMAinv.Wp == 3500 && SMAinv.Token == "old-password" && queued == 1);
+  Omniksol.Actual = 900; Omniksol.Daily = 4500;
+  const std::string disabled = R"({"enabled":false,"gateway-url":"http://omniksol","token":"old-password","wp":3500,"refresh-interval":15})";
+  assert(handleSolarConnectorApi({HTTP_POST,"omniksol",disabled}).status == 200);
+  assert(!Omniksol.Available && Omniksol.Actual == 0 && Omniksol.Daily == 0);
+  assert(Omniksol.Wp == 3500 && Omniksol.Token == "old-password" && queued == 1);
   assert(totalSolarInstalledWp() == 1000);
-  assert(handleSolarConnectorApi({HTTP_POST,"sma","{}"}).status == 400);
-  auto original = disk["/sma.json"];
-  const std::string enabled = R"({"enabled":true,"gateway-url":"http://sma","token":"new-password","wp":4000,"refresh-interval":15})";
+  assert(handleSolarConnectorApi({HTTP_POST,"omniksol","{}"}).status == 400);
+  auto original = disk["/omniksol.json"];
+  const std::string enabled = R"({"enabled":true,"gateway-url":"http://omniksol","token":"new-password","wp":4000,"refresh-interval":15})";
   failWrite = true;
-  assert(handleSolarConnectorApi({HTTP_POST,"sma",enabled}).status == 500);
-  assert(disk["/sma.json"] == original && !SMAinv.Available);
+  assert(handleSolarConnectorApi({HTTP_POST,"omniksol",enabled}).status == 500);
+  assert(disk["/omniksol.json"] == original && !Omniksol.Available);
   failWrite = false; failRename = true;
-  assert(handleSolarConnectorApi({HTTP_POST,"sma",enabled}).status == 500);
-  assert(disk["/sma.json"] == original && !disk.count("/sma.json.tmp"));
+  assert(handleSolarConnectorApi({HTTP_POST,"omniksol",enabled}).status == 500);
+  assert(disk["/omniksol.json"] == original && !disk.count("/omniksol.json.tmp"));
   failRename = false;
-  assert(handleSolarConnectorApi({HTTP_POST,"sma",enabled}).status == 200);
-  assert(SMAinv.Available && SMAinv.Token == "new-password" && SMAinv.Interval == 15);
+  assert(handleSolarConnectorApi({HTTP_POST,"omniksol",enabled}).status == 200);
+  assert(Omniksol.Available && Omniksol.Token == "new-password" && Omniksol.Interval == 15);
   assert(totalSolarInstalledWp() == 5000);
   assert(handleSolarConnectorApi({HTTP_POST,"enphase",enabled}).status == 400);
   assert(handleSolarConnectorApi({HTTP_GET,"solaredge",""}).status == 404);
-  assert(handleSolarConnectorApi({HTTP_DELETE,"sma",""}).status == 405);
+  assert(handleSolarConnectorApi({HTTP_DELETE,"omniksol",""}).status == 405);
   FSmounted = false;
-  assert(handleSolarConnectorApi({HTTP_POST,"sma",enabled}).status == 503);
+  assert(handleSolarConnectorApi({HTTP_POST,"omniksol",enabled}).status == 503);
   assert(!disk.count("/enphase.json"));
-  assert(!disk.count("/omniksol.json"));
+  assert(handleSolarConnectorApi({HTTP_GET,"sma",""}).status == 404);
+  assert(handleSolarConnectorApi({HTTP_POST,"sma",enabled}).status == 404);
 }
 '''
         with tempfile.TemporaryDirectory() as directory:

@@ -133,7 +133,10 @@ int main() {
  victronModbusConfig.power = {57716, CONNECTOR_F32, 1, true};
  assert(modbusPvHybrid()); // Upgrade detects the customer's existing mapping.
  victronModbusConfig.enabled = false;
- assert(modbusPvHybrid()); // Disabling battery polling does not change the hardware.
+ assert(!modbusPvHybrid()); // Saved settings on a disabled battery do not imply hybrid PV.
+ pvModbusConfig.hybrid = true;
+ assert(modbusPvHybrid()); // Explicit hybrid mode remains available without battery polling.
+ pvModbusConfig.hybrid = false;
  victronModbusConfig.enabled = true;
  assert(totalSolarDailyWh() == UINT32_MAX);
  pvModbusClient.updated = 1; handleModbusPv();
@@ -166,19 +169,29 @@ int main() {
  pvModbusConfig.hybrid = true;
  assert(modbusPvHybrid());
  pvModbusConfig.hybrid = false;
+ // A disabled SolarEdge battery at the same endpoint must allow PV daily yield.
+ strcpy(victronModbusConfig.ip, pvModbusConfig.ip);
+ victronModbusConfig.enabled = false;
+ assert(!modbusPvHybrid());
  invalidateModbusPv();
  pvModbusClient.power = NAN; pvModbusClient.energy = 100000;
  pvModbusClient.updated = 3; handleModbusPv();
  assert(!modbusPvAvailable() && solarDailyAvailable() && writes == 1);
  pvModbusClient.energy = 100500; pvModbusClient.updated = 2; handleModbusPv();
  assert(totalSolarDailyWh() == 500);
+ api.clear(); deserializeJson(api, solarApiResponse().body);
+ assert(api["hybrid"] == false && api["daily_available"] == true);
+ assert(api["total"]["daily"] == 500);
+ dash.clear(); assert(fillDashSolarJson(dash));
+ assert(dash["solar"]["daily_available"] == true);
+ assert(dash["solar"]["total"]["daily"] == 500);
  pvModbusClient.power = 1234; pvModbusClient.updated = 1; handleModbusPv();
  assert(solarPanelActualW() == 1234);
  clockMs += 21000;
  api.clear(); deserializeJson(api, solarApiResponse().body);
  assert(api["total"]["daily"] == 500 && api["total"]["actual"].isNull());
  // Hybrid totals must not accidentally become a partial sum of other PV sources.
- pvModbusConfig.hybrid = true; SMAinv.Available = true; SMAinv.Daily = 2000;
+ pvModbusConfig.hybrid = true; Omniksol.Available = true; Omniksol.Daily = 2000;
  assert(totalSolarDailyWh() == UINT32_MAX);
  assert(totalSolarDailyWhForTimestamp("261125120000W") == UINT32_MAX);
  assert(solarPanelActualW() == UINT32_MAX);

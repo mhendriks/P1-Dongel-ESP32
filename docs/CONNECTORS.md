@@ -3,7 +3,7 @@
 Open **Connectors** in the web interface. **Battery** and **PV · Modbus TCP**
 provide a universal Modbus TCP connection and editable mapper. These two connectors
 only read holding registers (FC03); they never write to the connected device.
-Separate **Enphase**, **SMA** and **Omniksol** tabs configure the HTTP PV sources.
+Separate **Enphase** and **Omniksol** tabs configure the HTTP PV sources.
 The dongle's existing Modbus server and its meter mapping remain independent.
 
 Each connector has an enable switch, IPv4 address, TCP port, unit ID and poll
@@ -15,7 +15,7 @@ Address zero is a valid register. Word swap exchanges the two 16-bit words of a
 ## Presets
 
 Choose **Custom**, **Victron GX** or **SolarEdge** (Battery), or
-**SolarEdge SunSpec** (PV).
+**SolarEdge SunSpec** or **SMA PV** (PV).
 Selecting an option does not change the connection or mapper. Click **Apply
 preset** to fill the TCP port, unit ID, registers, types, factors, word swap,
 and battery state codes or PV exponent registers. The IP address, enabled
@@ -90,14 +90,47 @@ been read successfully. A failed energy read does not block power, and vice
 versa. An energy update never refreshes the age of the power reading. Battery
 power, SOC and state still require a complete successful battery cycle.
 
+### SMA PV preset
+
+SMA uses **PV · Modbus TCP** with the **SMA PV** preset. Enable the SMA
+Modbus TCP server on the inverter (use the SMA register profile for this
+mapping), then enter the inverter's local IP address. Apply the preset,
+enable the PV connector, set the installed power (Wp) and click **Save**.
+The preset uses TCP port **502** and unit ID **3**. Adjust these if your
+inverter has been configured differently. A 5-second poll interval was used
+in the confirmed working installation; the preset preserves your interval.
+
+| Measurement | Base-0 address | Type | Multiplier | Word swap | SF register |
+| --- | --- | --- | --- | --- | --- |
+| Active power | 30775–30776 | uint32 | 1 | No | 0 (off) |
+| Lifetime production (Wh) | 30529–30530 | uint32 | 1 | No | 0 (off) |
+
+These settings were confirmed working by an SMA user in December 2026.
+Support depends on the inverter model and its available registers; check
+its SMA register list if these readings are unavailable. The dongle derives
+daily production from the lifetime counter as described below, so production
+before the first reading of the day cannot be recovered. The preset preserves
+the **Hybrid inverter** setting; use the hybrid guidance below if AC power
+also includes a battery.
+
+The old SMA HTTP/webhook integration, its separate tab and the
+`/api/v2/connectors/solar/sma` endpoint have been removed. Existing `sma.json`
+files are ignored and are not deleted. Configure Modbus TCP explicitly after
+updating; old HTTP credentials cannot be converted into a Modbus mapping.
+
 ### Hybrid SolarEdge inverters
+
+For a reproducible local test without an inverter, use the
+[SolarEdge Modbus simulator](SOLAREDGE_SIMULATOR.md) with a dongle and NRG Monitor.
 
 Enable **Hybrid inverter** (`pv_modbus_hybrid`) for a hybrid inverter whose AC
 register includes battery charging/discharging. Existing SolarEdge installations
-are also recognized automatically when the configured battery connector uses
+are also recognized automatically when the enabled battery connector uses
 float32 power register 57716, the PV connector uses int16 register 40083, and
 both connections have the same nonempty IP address, port and unit ID.
-Disabling battery polling does not disable this recognition.
+Disabling the battery connector disables automatic recognition. The explicit
+**Hybrid inverter** setting remains effective even with the battery connector
+disabled; leave it off for an inverter without a battery to retain PV daily yield.
 
 Signed AC power is accepted and shown as **Inverter power**. The AC lifetime
 counter is still read for diagnostics but is not used to create a PV daily
@@ -125,7 +158,7 @@ counter creates a new baseline. On installation day, and if the dongle was off
 at the start of a day, production before the first reading is not recoverable.
 The clock must be synchronized before daily yield can be calculated.
 
-The Modbus TCP connector contributes alongside enabled Enphase, SMA and Omniksol
+The Modbus TCP connector contributes alongside enabled Enphase and Omniksol
 sources to the PV API, dashboard, daily history total and ESP-NOW output.
 SolarEdge HTTP support (including the experimental V2 route) and Solar Setup have
 been removed. SolarEdge uses the PV Modbus TCP connector; disabling it stops its
@@ -138,22 +171,21 @@ in `DSMRsettings.json`. They are preserved by a network reset.
 
 ## HTTP PV sources
 
-Enphase, SMA and Omniksol each have an independent enable switch, gateway URL,
+Enphase and Omniksol each have an independent enable switch, gateway URL,
 credential, installed power (Wp) and polling interval. Supply a full `http://`
-or `https://` URL. SMA uses the inverter base URL and its user password;
-Enphase uses the Envoy production endpoint and bearer token. Omniksol retains
-its existing URL, X-API-Key and response handling. Multiple sources can remain
+or `https://` URL. Enphase uses the Envoy production endpoint and bearer token.
+Omniksol retains its existing URL, X-API-Key and response handling. Multiple sources can remain
 active together. Configure each physical source once to avoid counting it twice.
 
 **Save** activates changes; **Undo** restores the last loaded/saved values.
-Existing `enphase.json`, `sma.json` and `omniksol.json` configurations remain in
+Existing `enphase.json` and `omniksol.json` configurations remain in
 use. A missing `enabled` property means enabled for compatibility. Saving adds
 an explicit boolean. Disabled sources retain their configuration and do not
 contribute power, daily production or installed Wp. Minimum intervals are 60
-seconds for Enphase and 15 seconds for SMA/Omniksol.
+seconds for Enphase and 15 seconds for Omniksol.
 
 The authenticated `/api/v2/connectors/solar/{source}` endpoint supports `GET`
-and `POST`, where source is `enphase`, `sma` or `omniksol`. POST accepts the
+and `POST`, where source is `enphase` or `omniksol`. POST accepts the
 complete configuration: `enabled`, `gateway-url`, `token`, `wp` and
 `refresh-interval`. Invalid configurations are rejected before writing. Files
 are replaced via a temporary file so a failed write preserves the saved config.
@@ -214,3 +246,5 @@ The host test covers signed and 32-bit decoding, fractional factors, word order,
 SunSpec exponents/unavailable values, full-cycle polling, failures, configuration
 changes and daily baseline restoration/rollover. Hardware communication still
 needs validation against the actual Victron GX and SolarEdge inverter.
+The SMA preset reproduces a user-confirmed mapping; it has not been tested
+on SMA hardware by these automated checks.

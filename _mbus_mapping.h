@@ -111,6 +111,7 @@ static const ActiveRecipe kDtsu666Recipes[] = {
   {0x2014, 10000, (uint8_t)MbSource::net_power_l1_kw,    (uint8_t)ModbusDataType::FLOAT, 0},
   {0x2016, 10000, (uint8_t)MbSource::net_power_l2_kw,    (uint8_t)ModbusDataType::FLOAT, 0},
   {0x2018, 10000, (uint8_t)MbSource::net_power_l3_kw,    (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x2044, 1,    (uint8_t)MbSource::constant,           (uint8_t)ModbusDataType::FLOAT, 5000}, // Frequency: 0.01 Hz units (50 Hz).
 };
 
 static const ActiveRecipe kAlfenSocomecRecipes[] = {

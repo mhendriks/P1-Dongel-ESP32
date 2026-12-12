@@ -3,6 +3,28 @@
 This contract applies when `/post.json` selects `"provider": "kemp"`. The
 dongle initiates every HTTP request and sends JSON to the configured endpoint.
 
+## Minimal post.json
+
+```json
+{
+  "enabled": true,
+  "provider": "kemp",
+  "url": "https://cegeproductions.nl/tload/TLA_P1_sample.php",
+  "interval": 60,
+  "auth_key": "<device-api-key>"
+}
+```
+
+Replace the placeholder with the device's actual API key. Upload the file as
+`/post.json` and restart the dongle. The file is consumed into NVS; subsequent
+boots and normal firmware OTA updates retain the configuration.
+
+`provider: kemp` selects the fixed KEMP payload, JSON authentication and
+server-command protocol. Omit `payload`, `auth`, `auth_name`,
+`accept_interval` and the extra-header settings: these generic settings do
+not affect KEMP. The server can override the initial `interval` via
+`interval_s`. See [POST provisioning](POST_JSON.md) for additional details.
+
 ## Sample message
 
 Samples are sent at the active `interval_s`. The server replies to every

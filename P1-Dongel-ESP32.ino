@@ -51,7 +51,7 @@ Arduino-IDE settings for P1 Dongle hardware ESP32:
   - Upload Speed: "961600"                                                                                
   - Port: <select port>
 
-5.11.0
+5.12.0
 - dynamic prices 
 - 3 button control (a-pair, b-reboot, c=factory reset)
 - installer web popup via branded popup
@@ -65,7 +65,7 @@ Arduino-IDE settings for P1 Dongle hardware ESP32:
 - option for NRG Monitor to show small project image
 - control center which shows the status of a connection (MQTT/EID/P1/HAN/...)
 
-6.0.0 
+V6
 - Add remote Proxy
 - one hostname for all dongles
 - sources / targets setup - EMS structure
