@@ -33,7 +33,7 @@ bool                 WtrMtr         = false;
 
 struct {
   uint8_t id = 1;
-  uint16_t baud = 9600;
+  uint32_t baud = 9600;
   uint32_t parity = SERIAL_8E1;
   uint16_t port = 502;
 } mb_config;

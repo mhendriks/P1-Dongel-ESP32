@@ -4456,6 +4456,21 @@ function initModbusMonitorControls() {
 }
   
   //============================================================================  
+  function setModbusBaudOptions(select, currentValue)
+  {
+    const baudRates = [300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
+    const currentBaud = Number(currentValue);
+    if (!baudRates.includes(currentBaud)) baudRates.push(currentBaud);
+
+    select.replaceChildren(...baudRates.map(baud => {
+      const option = document.createElement("option");
+      option.value = String(baud);
+      option.textContent = option.value;
+      return option;
+    }));
+    select.value = String(currentBaud);
+  }
+
   function refreshSettings()
   {
     console.log("refreshSettings() ..");
@@ -4603,6 +4618,12 @@ function initModbusMonitorControls() {
 
 			  sInput = sel;
 			}
+			else if (i === "mb_baud") {
+			  sInput = document.createElement("select");
+			  sInput.id = fldId;
+			  sInput.setAttribute("aria-label", fldDiv.textContent);
+			  setModbusBaudOptions(sInput, data[i].value);
+			}
 			else if (i === "mb_parity") {
 			  const SERIAL_CONFIGS = [
 				{ v: 134217744, t: "5N1" },
@@ -4712,7 +4733,8 @@ function initModbusMonitorControls() {
 	  {
 // 		document.getElementById("setFld_"+i).style.background = "white";
 		const existingField = document.getElementById("setFld_"+i);
-		if (data[i].value === undefined) existingField.checked = data[i];
+		if (i === "mb_baud") setModbusBaudOptions(existingField, data[i].value);
+		else if (data[i].value === undefined) existingField.checked = data[i];
 		else existingField.value = data[i].value;
 	  }
 	}
