@@ -3,6 +3,8 @@
 #define MBUS_TIMEOUT  10000
 #define MBUS_VAL_UNAVAILABLE 0xFFFFFFFF
 
+#include <float.h>
+
 enum class ModbusDataType : uint8_t;
 enum class MbSource : uint8_t;
 struct ActiveRecipe;
@@ -27,11 +29,15 @@ void setupVictronModbus() { victronModbusConfigChanged(); }
 void handleVictronModbus() {
   double values[3];
   if (batteryModbusClient.poll(netw_state == NW_ETH || netw_state == NW_WIFI, values)) {
-    if (fabs(values[0]) <= 1e9 && values[1] >= 0 && values[1] <= 100 &&
+    // Allow readings up to 101%, including float scale error at both boundaries.
+    constexpr double socScaleTolerance = 101.0 * FLT_EPSILON;
+    const bool validSoc = values[1] >= 0 && values[1] <= 101.0 + socScaleTolerance;
+    if (fabs(values[0]) <= 1e9 && validSoc &&
         values[2] >= -32768 && values[2] <= 65535) {
-      updateVictronAccu(values[0], uint16_t(values[1]), uint16_t(int32_t(values[2])));
+      const double soc = values[1] >= 100.0 - socScaleTolerance ? 100.0 : values[1];
+      updateVictronAccu(values[0], uint16_t(soc), uint16_t(int32_t(values[2])));
       batteryModbusClient.sampleAccepted();
-    } else batteryModbusClient.sampleRejected(fabs(values[0]) > 1e9 ? 0 : (values[1] < 0 || values[1] > 100 ? 1 : 2));
+    } else batteryModbusClient.sampleRejected(fabs(values[0]) > 1e9 ? 0 : (!validSoc ? 1 : 2));
   }
 }
 void pvModbusConfigChanged() {
