@@ -201,9 +201,12 @@ static String wifiProvisioningSuccessPage() {
     page += F(".local/");
     page += F("</a>");
   }
-  page += F("<p>MAC address:</p><div class='address'>");
-  page += macStr;
-  page += F("</div><small>");
+  if (!isPowerCMode()) {
+    page += F("<p>MAC address:</p><div class='address'>");
+    page += macStr;
+    page += F("</div>");
+  }
+  page += F("<small>");
   if (localHttpEnabled()) page += F("Keep this page open until you have noted the addresses. ");
   page += F("Select Continue when you are ready to reconnect your device to your normal Wi-Fi network.</small><form action='/provisioning-continue'><button id='continueButton' type='submit'>Continue (60)</button></form><script>let seconds=60;const button=document.getElementById('continueButton');setInterval(()=>{if(seconds>0){button.textContent='Continue ('+(--seconds)+')';}},1000);</script></body></html>");
   return page;
@@ -313,7 +316,22 @@ static void setupWifiProvisioningSuccessPage() {
   });
 }
 
-static const char WIFI_PROVISIONING_SUCCESS_SCRIPT[] PROGMEM =
+// WiFiManager 2.0.17 hardcodes the English labels and can still render
+// configured IP fields when setShowStaticFields(false) is used.
+static const char WIFI_PROVISIONING_PORTAL_HEAD[] PROGMEM =
+  "<style>.powerc form[action='wifisave'] hr,.powerc form[action='wifisave'] hr+br,"
+  ".powerc label[for='ip'],.powerc label[for='gw'],.powerc label[for='sn'],.powerc label[for='dns'],"
+  ".powerc label[for='ip']+br,.powerc label[for='gw']+br,.powerc label[for='sn']+br,.powerc label[for='dns']+br,"
+  ".powerc input#ip,.powerc input#gw,.powerc input#sn,.powerc input#dns{display:none}</style>"
+  "<script>addEventListener('DOMContentLoaded',()=>{"
+  "const connect=document.querySelector(\"form[action='/wifi'] button\");"
+  "if(connect)connect.textContent='Connect to WiFi';"
+  "const name=document.querySelector(\"label[for='s']\");"
+  "if(name)name.textContent='WiFi Name';"
+  "if(document.body.classList.contains('powerc')){"
+  "for(const status of document.querySelectorAll('.msg')){"
+  "if(status.textContent.trim()==='No AP set')status.remove();"
+  "}}});</script>"
   "<script>if(location.pathname=='/wifisave')addEventListener('DOMContentLoaded',()=>{document.body.innerHTML='<h2>Connecting to Wi-Fi...</h2><p>Please wait.</p>';(async function poll(){try{const r=await fetch('/provisioning-success',{cache:'no-store'});if(r.status==200){document.open();document.write(await r.text());document.close();return}}catch(_){}setTimeout(poll,1000)})()})</script>";
 
 #if DIRECT_AP_CONNECT
@@ -643,19 +661,24 @@ void startWiFi(const char* hostname, int timeOut) {
   // Keep the AP and portal available while we present the DHCP result.
   manageWiFi.setDisableConfigPortal(false);
   manageWiFi.setDebugOutput(false);
-  manageWiFi.setShowStaticFields(true);
-  manageWiFi.setShowDnsFields(true);
+  const bool powerC = isPowerCMode();
+  manageWiFi.setShowStaticFields(!powerC);
+  manageWiFi.setShowDnsFields(!powerC);
   manageWiFi.setRemoveDuplicateAPs(false);
   manageWiFi.setScanDispPerc(true);
-  manageWiFi.setClass("invert");
+  manageWiFi.setClass(powerC ? "invert powerc" : "invert");
+  if (powerC) {
+    const char* menu[] = {"wifi"};
+    manageWiFi.setMenu(menu, 1);
+  }
 #ifdef POWERC_WIFI_PORTAL_TITLE
-  if (isPowerCMode()) manageWiFi.setTitle(POWERC_WIFI_PORTAL_TITLE);
+  if (powerC) manageWiFi.setTitle(POWERC_WIFI_PORTAL_TITLE);
 #endif
   manageWiFi.setAPStaticIPConfig(IPAddress(4,3,2,1), IPAddress(4,3,2,1), IPAddress(255,255,255,0)); //Samsung fix
   manageWiFi.setWebServerCallback(setupWifiProvisioningSuccessPage);
   manageWiFi.setPreSaveConfigCallback(wifiProvisioningConnectStarted);
   manageWiFi.setSaveConfigCallback(saveWifiIPConfig);
-  manageWiFi.setCustomHeadElement(WIFI_PROVISIONING_SUCCESS_SCRIPT);
+  manageWiFi.setCustomHeadElement(WIFI_PROVISIONING_PORTAL_HEAD);
   
   manageWiFi.setAPCallback(configModeCallback);
   manageWiFi.setConfigPortalTimeout(timeOut);
@@ -668,8 +691,8 @@ void startWiFi(const char* hostname, int timeOut) {
   wifiProvisioningRetryPrepared = false;
   wifiLastDisconnectReason = 0;
   bool wifiConnected = false;
-  const char* portalSsid = isPowerCMode() ? "p1-hotspot" : settingHostname;
-  const char* portalPassword = isPowerCMode() ? "p1-hotspot" : nullptr;
+  const char* portalSsid = powerC ? "p1-hotspot" : settingHostname;
+  const char* portalPassword = powerC ? "p1-hotspot" : nullptr;
   manageWiFi.setEnableConfigPortal(false);
   for (uint8_t attempt = 1; attempt <= WIFI_BOOT_CONNECT_ATTEMPTS; attempt++) {
     DebugVerboseTf("WiFi boot connection attempt %u of %u\n", attempt, WIFI_BOOT_CONNECT_ATTEMPTS);
