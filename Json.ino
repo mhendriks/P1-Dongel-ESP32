@@ -464,6 +464,10 @@ String network_state () {
   }
 }
 
+#ifdef DRUPPELTELLER_CONNECT
+const char* druppelLinkStatus();
+#endif
+
 String deviceInfoJson() 
 {
   JsonDocument doc;
@@ -553,7 +557,11 @@ String deviceInfoJson()
 #endif
   char paired[18];
     sprintf(paired,"%i - %s", Pref.peers, en_connected?"connected":"unconnected");
+#ifdef DRUPPELTELLER_CONNECT
+  doc["paired"] = String(paired) + " | Druppelteller: " + druppelLinkStatus();
+#else
   doc["paired"] = paired;
+#endif
 
   doc["reboots"] = (int)P1Status.reboots;
   doc["lastreset"] = lastReset;  

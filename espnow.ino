@@ -22,6 +22,11 @@ AccuData_t AccuData;
 tariff_t TariffData;
 char updateURL[80], updateFile[35];
 bool bESPNowInit = false;
+#ifdef DRUPPELTELLER_CONNECT
+#include "druppelteller_receiver.h"
+bool druppelWaterPaired() { return druppelteller_receiver::paired(); }
+const char* druppelLinkStatus() { return druppelteller_receiver::link_status(); }
+#endif
 static bool bNRGMEnabledByPairing = false;
 static const uint32_t ESPNOW_ASK_TARIF_MIN_INTERVAL_MS = 5000;
 static const uint32_t ESPNOW_ASK_TARIF_LOG_INTERVAL_MS = 10000;
@@ -93,6 +98,10 @@ void procesACK(const uint8_t *incomingData){
 
 void OnDataRecv(const esp_now_recv_info_t *info, const uint8_t *incomingData, int len) {
   if (!incomingData || len <= 0) return;
+#ifdef DRUPPELTELLER_CONNECT
+  if (druppelteller_receiver::receive(info, incomingData, len)) return;
+  if (!bNRGMenabled) return;
+#endif
   uint8_t typ = incomingData[0];
 
   auto need = [&](size_t n) {
@@ -210,6 +219,9 @@ void OnDataSent(const esp_now_send_info_t *info, esp_now_send_status_t status) {
   Debug("Last Packet Send Status: ");
   Debugln(status == ESP_NOW_SEND_SUCCESS ? "Delivery Success" : "Delivery Fail");
 #endif  
+#ifdef DRUPPELTELLER_CONNECT
+  if (memcmp(info->des_addr, broadcastAddress, 6) == 0) return;
+#endif
   if ( status == ESP_NOW_SEND_SUCCESS ) en_error = 0; else en_error++;
 }
 
@@ -238,10 +250,12 @@ void StopESPNOW(){
 }
 
 void StartESPNOW(){
+#ifndef DRUPPELTELLER_CONNECT
   if ( !bNRGMenabled ) {
     Debugln("StartESPNOW: skipped, NRG Monitor disabled");
     return;
   }
+#endif
   if ( bESPNowInit ) {
     Debugln("StartESPNOW: already active");
     return;
@@ -274,6 +288,9 @@ void StartESPNOW(){
 }
 
 void SyncESPNOW(){
+#ifdef DRUPPELTELLER_CONNECT
+  StartESPNOW();
+#else
   if ( bNRGMenabled ) StartESPNOW();
   else {
     StopESPNOW();
@@ -284,6 +301,7 @@ void SyncESPNOW(){
     }
 #endif
   }
+#endif
 }
 
 void sendStroomPlanner(){
@@ -559,6 +577,10 @@ bool sendUpdateViaESPNOWFromHTTP(const char* url) {
 }
 
 void handleP2P(){
+#ifdef DRUPPELTELLER_CONNECT
+  druppelteller_receiver::handle();
+  if (!bNRGMenabled) return;
+#endif
   // Receive callbacks only set P2PType; the heavier peer actions run here from
   // the main loop so networking, JSON parsing, and OTA streaming stay serialized.
   if ( bPairingmode && (millis() - bPairingmode) > PAIR_TIMEOUT ) { 

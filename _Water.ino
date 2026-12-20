@@ -70,7 +70,14 @@ static void waterResetCounters() {
   g_waterFractionalLiters = 0.0;
 }
 
+#ifdef DRUPPELTELLER_CONNECT
+bool druppelWaterPaired();
+#endif
+
 void handleWater() {
+#ifdef DRUPPELTELLER_CONNECT
+  if (druppelWaterPaired()) return;
+#endif
   if (!WtrMtr) return;
 
   uint32_t newPulses = waterTakePulses();

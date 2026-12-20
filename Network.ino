@@ -502,6 +502,9 @@ void PostMacIP() {
 }
 
 void WifiOff() {
+#ifdef DRUPPELTELLER_CONNECT
+  return;  // ESP-NOW still needs the radio when Ethernet handles IP traffic.
+#endif
   if ( bNRGMenabled ) return;
   StopESPNOW();
   if ( WiFi.isConnected() ) WiFi.disconnect(true,true);
