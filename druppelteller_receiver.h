@@ -23,6 +23,7 @@ static bool has_contact = false;
 static bool stale = true;
 static bool loaded = false;
 static bool has_reading = false;
+static bool previous_water_enabled = false;
 
 static void load_peer() {
   if (loaded) return;
@@ -40,10 +41,31 @@ static bool paired() {
 }
 
 static const char* link_status() {
-  if (!paired()) return "niet gekoppeld";
-  if (!has_contact || millis() - last_contact >= STALE_MS) return "gekoppeld, geen verbinding";
-  if (mbusWater) return "verbonden, M-Bus actief";
-  return stale ? "verbonden, wacht op geldige meterstand" : "verbonden";
+  if (!paired()) return "unconnected";
+  if (!has_contact || millis() - last_contact >= STALE_MS) return "paired, disconnected";
+  if (mbusWater) return "connected, M-Bus active";
+  return stale ? "connected, waiting for a valid meter reading" : "connected";
+}
+
+static bool clear_peer() {
+  if (!paired()) return true;
+  Preferences storage;
+  if (!storage.begin("druppelteller")) return false;
+  const bool removed = storage.remove("peer");
+  storage.end();
+  if (!removed) return false;
+
+  paired_peer = {};
+  if (has_reading && !mbusWater)
+    WtrMtr = previous_water_enabled;
+  has_reading = false;
+  stale = true;
+  has_contact = false;
+  portENTER_CRITICAL(&inbox_lock);
+  requests.pending = probes.pending = readings.pending = false;
+  portEXIT_CRITICAL(&inbox_lock);
+  Debugln("Druppelteller: peer removed");
+  return true;
 }
 
 static bool available_for(const uint8_t *address) {
@@ -89,8 +111,16 @@ static void handle() {
   probes.pending = requests.pending = readings.pending = false;
   portEXIT_CRITICAL(&inbox_lock);
 
-  if (probe.pending && available_for(probe.source) && (!probe.packet.reconnect || paired())) {
-    if (paired()) {
+  const bool stored_peer_probed = probe.pending && paired() && paired_peer.matches(probe.source);
+  const bool peer_is_searching = stored_peer_probed && !probe.packet.reconnect;
+  if (peer_is_searching) {
+    // The device forgot its peer. Keep our reservation, but do not count discovery as contact.
+    has_contact = false;
+    stale = true;
+  }
+
+  if (probe.pending && available_for(probe.source) && (!probe.packet.reconnect || stored_peer_probed)) {
+    if (stored_peer_probed && probe.packet.reconnect) {
       has_contact = true;
       last_contact = now_ms;
     }
@@ -131,15 +161,17 @@ static void handle() {
     if (!same_peer) return;
   }
 
-  if (reading.pending && paired() && paired_peer.matches(reading.source)) {
+  if (reading.pending && !peer_is_searching && paired() && paired_peer.matches(reading.source)) {
     has_contact = true;
     last_contact = now_ms;
     if (reading.packet.valid) {
       const auto ml = get_number(reading.packet.milliliters);
       if (ml <= MAX_MILLILITERS) {
-        const auto liters = static_cast<uint32_t>(ml / 1000);
+        const auto liters = static_cast<uint32_t>((ml + 500) / 1000);
         const uint32_t previous = P1Status.wtr_m3 * 1000U + P1Status.wtr_l;
         if (!mbusWater && liters >= previous) {
+          if (!has_reading)
+            previous_water_enabled = WtrMtr;
           if (!WtrMtr && previous == 0)
             dataYesterday.water = liters;
           P1Status.wtr_m3 = liters / 1000;

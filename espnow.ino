@@ -26,6 +26,7 @@ bool bESPNowInit = false;
 #include "druppelteller_receiver.h"
 bool druppelWaterPaired() { return druppelteller_receiver::paired(); }
 const char* druppelLinkStatus() { return druppelteller_receiver::link_status(); }
+bool druppelClearPeer() { return druppelteller_receiver::clear_peer(); }
 #endif
 static bool bNRGMEnabledByPairing = false;
 static const uint32_t ESPNOW_ASK_TARIF_MIN_INTERVAL_MS = 5000;

@@ -436,7 +436,7 @@ input[type=number]{
 #SysInfoTab .sysinfo-update-action {
   color: #b44e00;
   font-weight: 600;
-  margin-left: 10px;
+  margin-left: 0px;
   text-decoration: underline;
 }
 

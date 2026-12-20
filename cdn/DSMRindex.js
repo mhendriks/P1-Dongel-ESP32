@@ -2122,6 +2122,39 @@ function addFirmwareUpdateAction(valueNode, channel) {
   valueNode.appendChild(link);
 }
 
+function addPairedDeviceRows(container, info) {
+  const [legacyNrgm, legacyWater] = String(info.paired ?? "").split(" | Druppelteller: ", 2);
+  const nrgm = info.nrgm_link ?? legacyNrgm.replace(/^\d+\s*-\s*/, "");
+  addDeviceInfoRow(container, "NRG Monitor", nrgm);
+  const status = info.druppelteller_link ?? legacyWater;
+  const legacyStatuses = new Map([
+    ["niet gekoppeld", "unconnected"],
+    ["gekoppeld, geen verbinding", "paired, disconnected"],
+    ["verbonden, M-Bus actief", "connected, M-Bus active"],
+    ["verbonden, wacht op geldige meterstand", "connected, waiting for a valid meter reading"],
+    ["verbonden", "connected"],
+  ]);
+  const water = addDeviceInfoRow(container, "Druppelteller", legacyStatuses.get(status) ?? status);
+  if (!water || !info.druppelteller_paired) return;
+
+  const unlinkAction = createFileAction("mdi-delete-outline", "Druppelteller ontkoppelen", "#", "sysinfo-update-action");
+  unlinkAction.onclick = async (event) => {
+    event.preventDefault();
+    if (unlinkAction.hasAttribute("aria-disabled") ||
+        !window.confirm("Druppelteller ontkoppelen van deze P1-dongle?")) return;
+    unlinkAction.setAttribute("aria-disabled", "true");
+    try {
+      const response = await fetch("/api/v2/dev/druppelteller", { method: "DELETE", cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      objDAL.parseDeviceInfo(await response.json());
+    } catch {
+      unlinkAction.removeAttribute("aria-disabled");
+      window.alert("De Druppelteller kon niet worden ontkoppeld.");
+    }
+  };
+  water.appendChild(unlinkAction);
+}
+
 function deviceHardwareRevision(revision) {
   const value = Number(revision);
   return `${Math.floor(value / 100)}.${String(value % 100).padStart(2, "0")}`;
@@ -2278,14 +2311,15 @@ function renderDeviceInformation(obj, manifest) {
       postValue.appendChild(lastPost);
     }
   }
-  ["eid_status", "paired"].forEach(key => addDeviceInfoRow(containers.connections, td(key), obj[key]));
+  addDeviceInfoRow(containers.connections, td("eid_status"), obj.eid_status);
+  addPairedDeviceRows(containers.connections, obj);
   document.getElementById("sysinfo_connections_card")?.toggleAttribute("hidden", !containers.connections?.children.length);
 
   const groupedKeys = new Set([
     "fwversion", "hardware", "hardware_revision", "hardware_features", "hardware_slots", "meter_source", "p1_communication_mode", "smart_meter_version", "p1_diagnostics",
     "telegramcount", "telegramerrors", "network", "ssid", "wifirssi", "hostname", "ipaddress", "macaddress",
     "chipid", "cpufreq", "freeheap", "flashchipsize", "sketchsize", "freesketchspace", "FSsize", "uptime",
-    "reboots", "lastreset", "mqttbroker", "mqttbroker_connected", "mqttinterval", "meent_webid_status", "meent_api_key_status", "meent_data_status", "meent_last_success", "http_post_enabled", "http_post_provider", "http_post_interval_s", "http_post_status", "http_post_http_status", "http_post_last_success", "eid_status", "paired"
+    "reboots", "lastreset", "mqttbroker", "mqttbroker_connected", "mqttinterval", "meent_webid_status", "meent_api_key_status", "meent_data_status", "meent_last_success", "http_post_enabled", "http_post_provider", "http_post_interval_s", "http_post_status", "http_post_http_status", "http_post_last_success", "eid_status", "paired", "nrgm_link", "druppelteller_link", "druppelteller_paired"
   ]);
   ["coreversion", "sdkversion", "indexfile"].forEach(key =>
     addDeviceInfoRow(containers.technical, td(key), obj[key]));

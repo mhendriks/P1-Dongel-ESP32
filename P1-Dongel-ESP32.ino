@@ -90,7 +90,7 @@ V6
 // #define OTAURL_PREFIX "me/"
 
 //FEATURES
-#define DRUPPELTELLER_CONNECT
+// #define DRUPPELTELLER_CONNECT
 // #define MQTT_DISABLE
 // #define MB_RTU
 // #define UDP_BCAST

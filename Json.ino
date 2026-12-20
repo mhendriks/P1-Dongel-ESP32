@@ -466,6 +466,8 @@ String network_state () {
 
 #ifdef DRUPPELTELLER_CONNECT
 const char* druppelLinkStatus();
+bool druppelWaterPaired();
+bool druppelClearPeer();
 #endif
 
 String deviceInfoJson() 
@@ -555,12 +557,14 @@ String deviceInfoJson()
   doc["mqttinterval"] = settingMQTTinterval;
   doc["mqttbroker_connected"] = !bMQTTenabled ? "off" : (MQTTclient.connected() ? "yes" : "no");
 #endif
-  char paired[18];
-    sprintf(paired,"%i - %s", Pref.peers, en_connected?"connected":"unconnected");
-#ifdef DRUPPELTELLER_CONNECT
-  doc["paired"] = String(paired) + " | Druppelteller: " + druppelLinkStatus();
-#else
+  const char* nrgmLink = Pref.peers && en_connected ? "connected" : "unconnected";
+  char paired[24];
+  snprintf(paired, sizeof(paired), "%u - %s", static_cast<unsigned>(Pref.peers), nrgmLink);
   doc["paired"] = paired;
+  doc["nrgm_link"] = nrgmLink;
+#ifdef DRUPPELTELLER_CONNECT
+  doc["druppelteller_link"] = druppelLinkStatus();
+  doc["druppelteller_paired"] = druppelWaterPaired();
 #endif
 
   doc["reboots"] = (int)P1Status.reboots;
@@ -824,6 +828,14 @@ ApiResponse handleDevApi(const ApiRequestContext& request)
 	  {
 	    return jsonOkResponse(deviceInfoJson());
 	  }
+#ifdef DRUPPELTELLER_CONNECT
+  else if (request.pathArg == "druppelteller" && request.method == HTTP_DELETE)
+  {
+    if (!druppelClearPeer())
+      return {500, "application/json", "{\"error\":\"could_not_remove_peer\"}"};
+    return jsonOkResponse(deviceInfoJson());
+  }
+#endif
   else if ( request.pathArg == "p1errors" )
   {
     return jsonOkResponse(p1ParseErrorLogJson());
