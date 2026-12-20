@@ -304,13 +304,13 @@ static constexpr int kModbusMappingFroniusSunSpec203 = 15;
 
 static float mbSignedCurrent(float current, float returned);
 static float readMbSourceValue(MbSource source);
-static float readScaledMbSourceValue(MbSource source, int16_t scale);
+static float readScaledMbSourceValue(MbSource source, int16_t scale, bool reversePolarity);
 static bool readMbSourceUInt32(MbSource source, int16_t scale, uint32_t value, uint32_t& outValue);
-static uint32_t encodeActiveRecipeValue(const ActiveRecipe& recipe);
+static uint32_t encodeActiveRecipeValue(const ActiveRecipe& recipe, bool reversePolarity);
 static const ActiveRecipe* findActiveRecipe(uint16_t reg);
 static bool loadActiveRecipes(const ActiveRecipe* recipes, size_t recipeCount);
 static bool loadPresetRecipes(int mappingChoice);
-static int32_t em24ScaledValue(MbSource source, int16_t scale);
+static int32_t em24ScaledValue(MbSource source, int16_t scale, bool reversePolarity);
 
 static float mbSignedCurrent(float current, float returned) {
   return current * (returned ? -1.0f : 1.0f);
@@ -536,7 +536,32 @@ static float readMbSourceValue(MbSource source) {
   return NAN;
 }
 
-static float readScaledMbSourceValue(MbSource source, int16_t scale) {
+static float readScaledMbSourceValue(MbSource source, int16_t scale, bool reversePolarity) {
+  if (reversePolarity) {
+    switch (source) {
+      case MbSource::net_power_total_kw:
+      case MbSource::net_power_l1_kw:
+      case MbSource::net_power_l2_kw:
+      case MbSource::net_power_l3_kw:
+      case MbSource::signed_current_l1_a:
+      case MbSource::signed_current_l2_a:
+      case MbSource::signed_current_l3_a:
+      case MbSource::direction_total:
+      case MbSource::direction_l1:
+      case MbSource::direction_l2:
+      case MbSource::direction_l3:
+      // These sources derive their sign from active power direction.
+      case MbSource::power_factor_total:
+      case MbSource::power_factor_l1:
+      case MbSource::power_factor_l2:
+      case MbSource::power_factor_l3:
+        scale = -scale;
+        break;
+      default:
+        break;
+    }
+  }
+
   if (settingCTFactor != 1 || settingVTFactor != 1) {
     float value = readMbSourceValue(source);
     return isnan(value) ? NAN : value * scale;
@@ -709,9 +734,18 @@ static bool readMbSourceUInt32(MbSource source, int16_t scale, uint32_t value, u
   }
 }
 
-static uint32_t encodeActiveRecipeValue(const ActiveRecipe& recipe) {
-  const MbSource source = static_cast<MbSource>(recipe.source);
+static uint32_t encodeActiveRecipeValue(const ActiveRecipe& recipe, bool reversePolarity) {
+  MbSource source = static_cast<MbSource>(recipe.source);
   const ModbusDataType type = static_cast<ModbusDataType>(recipe.type);
+
+  // DTSU666 forward and reverse energy follow the direction of active power.
+  if (reversePolarity && activeRecipes == kDtsu666Recipes) {
+    if (source == MbSource::energy_delivered_total_kwh) {
+      source = MbSource::energy_returned_total_kwh;
+    } else if (source == MbSource::energy_returned_total_kwh) {
+      source = MbSource::energy_delivered_total_kwh;
+    }
+  }
 
   if (type == ModbusDataType::UINT32) {
     uint32_t u32Value = 0;
@@ -722,10 +756,10 @@ static uint32_t encodeActiveRecipeValue(const ActiveRecipe& recipe) {
 
   float value = (source == MbSource::constant)
     ? ((type == ModbusDataType::FLOAT && !isnan(recipe.valueFloat)) ? recipe.valueFloat : (float)recipe.value)
-    : readScaledMbSourceValue(source, recipe.scale);
+    : readScaledMbSourceValue(source, recipe.scale, reversePolarity);
 
   if (type == ModbusDataType::FLOAT) {
-    if (isnan(value) && activeRecipeZeroFill) return 0U;
+    if (isnan(value) && (activeRecipeZeroFill || activeRecipes == kDtsu666Recipes)) return 0U;
     return packF(value);
   }
 
@@ -820,13 +854,13 @@ static uint16_t getMbActiveMaxReg() {
   return activeRecipeMaxReg;
 }
 
-static bool readMbActiveRegister(uint16_t reg, uint8_t& type, uint32_t& valueU32, int16_t& valueI16) {
+static bool readMbActiveRegister(uint16_t reg, uint8_t& type, uint32_t& valueU32, int16_t& valueI16, bool reversePolarity) {
   if (!activeRecipes) initMbMapping(SelMap);
   const ActiveRecipe* recipe = findActiveRecipe(reg);
   if (!recipe) return false;
 
   type = recipe->type;
-  const uint32_t encoded = encodeActiveRecipeValue(*recipe);
+  const uint32_t encoded = encodeActiveRecipeValue(*recipe, reversePolarity);
 
   if (type == static_cast<uint8_t>(ModbusDataType::INT16)) {
     valueI16 = (int16_t)encoded;
@@ -846,6 +880,38 @@ static void addMbU32(ModbusMessage& response, uint32_t value) {
   response.add(value);
 }
 
+static void addDtsu666Words(ModbusMessage& response, uint16_t address, uint16_t words, bool reversePolarity) {
+  const uint16_t end = address + words;
+
+  // A read can start at the low word of a 32-bit value.
+  if (address > 0 && !findActiveRecipe(address)) {
+    const ActiveRecipe* previous = findActiveRecipe(address - 1);
+    if (previous && previous->type != static_cast<uint8_t>(ModbusDataType::INT16)) {
+      response.add((uint16_t)encodeActiveRecipeValue(*previous, reversePolarity));
+      ++address;
+    }
+  }
+
+  while (address < end) {
+    const ActiveRecipe* recipe = findActiveRecipe(address++);
+    if (!recipe) {
+      response.add((uint16_t)0);
+      continue;
+    }
+
+    const uint32_t value = encodeActiveRecipeValue(*recipe, reversePolarity);
+    if (recipe->type == static_cast<uint8_t>(ModbusDataType::INT16)) {
+      response.add((uint16_t)value);
+    } else {
+      response.add((uint16_t)(value >> 16));
+      if (address < end) {
+        response.add((uint16_t)value);
+        ++address;
+      }
+    }
+  }
+}
+
 
 static inline uint32_t packF(float f) { union { float f; uint32_t u; } x{f}; return x.u; }
 
@@ -858,19 +924,19 @@ static bool em24IsThreePhase() {
          DSMRdata.power_returned_l2_present || DSMRdata.power_returned_l3_present;
 }
 
-static int32_t em24ScaledValue(MbSource source, int16_t scale) {
-  const float value = readScaledMbSourceValue(source, scale);
+static int32_t em24ScaledValue(MbSource source, int16_t scale, bool reversePolarity) {
+  const float value = readScaledMbSourceValue(source, scale, reversePolarity);
   return isnan(value) ? 0 : (int32_t)lroundf(value);
 }
 
-static uint32_t em24TotalPower() {
+static uint32_t em24TotalPower(bool reversePolarity) {
   if (!em24IsThreePhase()) {
-    return (uint32_t)em24ScaledValue(MbSource::net_power_total_kw, 10000);
+    return (uint32_t)em24ScaledValue(MbSource::net_power_total_kw, 10000, reversePolarity);
   }
 
-  const int32_t total = em24ScaledValue(MbSource::net_power_l1_kw, 10000) +
-                        em24ScaledValue(MbSource::net_power_l2_kw, 10000) +
-                        em24ScaledValue(MbSource::net_power_l3_kw, 10000);
+  const int32_t total = em24ScaledValue(MbSource::net_power_l1_kw, 10000, reversePolarity) +
+                        em24ScaledValue(MbSource::net_power_l2_kw, 10000, reversePolarity) +
+                        em24ScaledValue(MbSource::net_power_l3_kw, 10000, reversePolarity);
   return (uint32_t)total;
 }
 
@@ -878,7 +944,7 @@ static uint16_t em24Word(uint32_t value, uint16_t base, uint16_t address) {
   return address == base ? (uint16_t)(value & 0xFFFFu) : (uint16_t)(value >> 16);
 }
 
-static uint16_t readEm24Register(uint16_t address) {
+static uint16_t readEm24Register(uint16_t address, bool reversePolarity) {
   const bool threePhase = em24IsThreePhase();
 
   if (address <= 0x0005) {
@@ -888,7 +954,7 @@ static uint16_t readEm24Register(uint16_t address) {
     const MbSource source = phase == 0 ? MbSource::voltage_l1_v
                            : phase == 1 ? MbSource::voltage_l2_v
                                         : MbSource::voltage_l3_v;
-    return em24Word((uint32_t)em24ScaledValue(source, 10), base, address);
+    return em24Word((uint32_t)em24ScaledValue(source, 10, reversePolarity), base, address);
   }
 
   if (address == 0x000B) return 1648;
@@ -900,7 +966,7 @@ static uint16_t readEm24Register(uint16_t address) {
     const MbSource source = phase == 0 ? MbSource::signed_current_l1_a
                            : phase == 1 ? MbSource::signed_current_l2_a
                                         : MbSource::signed_current_l3_a;
-    return em24Word((uint32_t)em24ScaledValue(source, 1000), base, address);
+    return em24Word((uint32_t)em24ScaledValue(source, 1000, reversePolarity), base, address);
   }
 
   if (address >= 0x0012 && address <= 0x0017) {
@@ -910,26 +976,26 @@ static uint16_t readEm24Register(uint16_t address) {
     const MbSource source = phase == 0 ? (threePhase ? MbSource::net_power_l1_kw : MbSource::net_power_total_kw)
                            : phase == 1 ? MbSource::net_power_l2_kw
                                         : MbSource::net_power_l3_kw;
-    return em24Word((uint32_t)em24ScaledValue(source, 10000), base, address);
+    return em24Word((uint32_t)em24ScaledValue(source, 10000, reversePolarity), base, address);
   }
 
   if (address >= 0x0028 && address <= 0x0029) {
-    return em24Word(em24TotalPower(), 0x0028, address);
+    return em24Word(em24TotalPower(reversePolarity), 0x0028, address);
   }
   // EM24 INT16: -1 denotes L1-L3-L2; 0 denotes L1-L2-L3.
   if (address == 0x0032) return threePhase && SelMap == kModbusMappingEm24TcpL1L3L2 ? 0xFFFFu : 0;
   if (address == 0x0033) return 500;
   if (address >= 0x0034 && address <= 0x0035) {
-    return em24Word((uint32_t)em24ScaledValue(MbSource::energy_delivered_total_kwh, 10), 0x0034, address);
+    return em24Word((uint32_t)em24ScaledValue(MbSource::energy_delivered_total_kwh, 10, reversePolarity), 0x0034, address);
   }
   if (address >= 0x0040 && address <= 0x0041) {
-    return em24Word((uint32_t)em24ScaledValue(MbSource::energy_delivered_total_kwh, 10), 0x0040, address);
+    return em24Word((uint32_t)em24ScaledValue(MbSource::energy_delivered_total_kwh, 10, reversePolarity), 0x0040, address);
   }
   if (address >= 0x0046 && address <= 0x0047) {
-    return em24Word((uint32_t)em24ScaledValue(MbSource::energy_returned_total_kwh, 10), 0x0046, address);
+    return em24Word((uint32_t)em24ScaledValue(MbSource::energy_returned_total_kwh, 10, reversePolarity), 0x0046, address);
   }
   if (address >= 0x004E && address <= 0x004F) {
-    return em24Word((uint32_t)em24ScaledValue(MbSource::energy_returned_total_kwh, 10), 0x004E, address);
+    return em24Word((uint32_t)em24ScaledValue(MbSource::energy_returned_total_kwh, 10, reversePolarity), 0x004E, address);
   }
   if (address == 0x0302 || address == 0x0304) return 0x0100;
   if (address == 0x1002) return threePhase ? 0 : 3;
@@ -953,7 +1019,7 @@ static bool em24DataAvailable() {
   return (uint32_t)(millis() - (uint32_t)last_telegram_t) <= timeoutMs;
 }
 
-static ModbusMessage handleEm24Read(ModbusMessage request, uint8_t transport, uint16_t address, uint16_t words) {
+static ModbusMessage handleEm24Read(ModbusMessage request, uint8_t transport, uint16_t address, uint16_t words, bool reversePolarity) {
   ModbusMessage response;
   if (words == 0 || (uint32_t)address + words > 0xA101UL) {
     response.setError(request.getServerID(), request.getFunctionCode(), ILLEGAL_DATA_ADDRESS);
@@ -968,7 +1034,7 @@ static ModbusMessage handleEm24Read(ModbusMessage request, uint8_t transport, ui
   }
 
   response.add(request.getServerID(), request.getFunctionCode(), (uint8_t)(words * 2));
-  for (uint16_t i = 0; i < words; i++) response.add(readEm24Register(address + i));
+  for (uint16_t i = 0; i < words; i++) response.add(readEm24Register(address + i, reversePolarity));
   logModbusMonitorRequest(transport, request, address, words, 0);
   return response;
 }
@@ -994,11 +1060,18 @@ static ModbusMessage MBusHandleRequestInternal(ModbusMessage request, uint8_t tr
     Debugf("--MODBUS actual snapshot: %s\n", actualJson.c_str());
 #endif
 
+    const bool reversePolarity = bModbusReversePolarity.load();
     if (SelMap == kModbusMappingEm24Tcp || SelMap == kModbusMappingEm24TcpL1L3L2) {
-      return handleEm24Read(request, transport, address, words);
+      return handleEm24Read(request, transport, address, words, reversePolarity);
     }
 
     uint16_t maxReg = getMbActiveMaxReg();
+    const bool dtsu666 = activeRecipes == kDtsu666Recipes;
+    if (dtsu666 && (words == 0 || words > 125)) {
+        response.setError(request.getServerID(), request.getFunctionCode(), ILLEGAL_DATA_VALUE);
+        logModbusMonitorRequest(transport, request, address, words, ILLEGAL_DATA_VALUE);
+        return response;
+    }
 
     if ( (address + words) > maxReg ){
         response.setError(request.getServerID(), request.getFunctionCode(), ILLEGAL_DATA_ADDRESS);
@@ -1007,6 +1080,12 @@ static ModbusMessage MBusHandleRequestInternal(ModbusMessage request, uint8_t tr
     }
 
     response.add(request.getServerID(), request.getFunctionCode(), (uint8_t)(words * 2));
+    if (dtsu666) {
+        addDtsu666Words(response, address, words, reversePolarity);
+        digitalWrite(statusled, HIGH);
+        logModbusMonitorRequest(transport, request, address, words, 0);
+        return response;
+    }
 
     uint16_t currentAddr = address;
     union uMbusData {
@@ -1022,7 +1101,7 @@ static ModbusMessage MBusHandleRequestInternal(ModbusMessage request, uint8_t tr
         uint8_t typeId = static_cast<uint8_t>(
           SelMap == kModbusMappingFroniusSunSpec203 ? ModbusDataType::INT16 : ModbusDataType::UINT32
         );
-        bool hasValue = readMbActiveRegister(currentAddr, typeId, val.u, val.w);
+        bool hasValue = readMbActiveRegister(currentAddr, typeId, val.u, val.w, reversePolarity);
         ModbusDataType type = static_cast<ModbusDataType>(typeId);
 
         if (!hasValue) {

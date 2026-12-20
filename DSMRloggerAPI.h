@@ -543,6 +543,7 @@ bool        bRawPort = false;
 volatile bool bRawPortTelegramPending = false;
 bool        bLED_PRT = true;
 bool        bModbusMonitor = false;
+std::atomic<bool> bModbusReversePolarity{false};
 bool        P1Out = false;
 bool        bNewTelegramWebhook = false;
 bool        bV5meter = true;

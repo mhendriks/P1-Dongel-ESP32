@@ -551,6 +551,7 @@
   "dict_mb_baud": "Modbus baud rate (RTU) - reboot",
   "dict_mb_parity": "Modbus Parity - reboot",
   "dict_mb_map": "Modbus Mapping",
+  "dict_mb_reverse_polarity": "Reverse power direction",
   "dict_victron_accu_enabled": "Enable battery connector",
   "dict_victron_accu_ip": "Device IP address",
   "dict_victron_accu_id": "Modbus unit ID",

@@ -94,6 +94,7 @@
   "dict_mb_baud": "Modbus Baudrate (RTU) - reboot",
   "dict_mb_parity": "Modbus Parity (RTU) - reboot",
   "dict_mb_map": "Modbus Mapping",
+  "dict_mb_reverse_polarity": "Vermogensrichting omkeren",
   "dict_victron_accu_enabled": "Accuconnector inschakelen",
   "dict_victron_accu_ip": "IP-adres apparaat",
   "dict_victron_accu_id": "Modbus unit-ID",
@@ -838,7 +839,7 @@
   "highest_peak_pwr_13mnd": "Piek Elektra over 13 maanden",
   "water_delivered_ts": "Tijdcode Watermeterstand",
   "dict_pv_modbus_hybrid": "Hybride omvormer (PV en accu; geen PV-dagopbrengst)",
-  "dsh-inverter-power": "Omvormervermogen",
+  "dsh-inverter-power": "Omvormer",
   "solar-unavailable": "Niet beschikbaar",
   "connector-pv-hybrid-help": "Bij een hybride omvormer omvat het AC-vermogen ook de accu. De PV-dagopbrengst is dan niet beschikbaar. SolarEdge-accuregisters op hetzelfde apparaat worden automatisch herkend."
 }

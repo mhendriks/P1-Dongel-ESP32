@@ -68,7 +68,6 @@ Arduino-IDE settings for P1 Dongle hardware ESP32:
 V6
 - Add remote Proxy
 - one hostname for all dongles
-- sources / targets setup - EMS structure
 - kWh meter als bron voor productie data gebruiken (Harrie)
 - refactoring api's (less / atomic / no units)
 

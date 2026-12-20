@@ -100,7 +100,18 @@ static const ActiveRecipe kSdm630Recipes[] = {
 };
 
 static const ActiveRecipe kDtsu666Recipes[] = {
+  // The emulated readings already include any configured CT and PT scaling.
+  {0x0006, 1,    (uint8_t)MbSource::constant,           (uint8_t)ModbusDataType::INT16, 1},
+  {0x0007, 1,    (uint8_t)MbSource::constant,           (uint8_t)ModbusDataType::INT16, 10},
   {0x000B, 1,    (uint8_t)MbSource::constant,           (uint8_t)ModbusDataType::INT16, 0x00A7},
+  {0x101E, 1,    (uint8_t)MbSource::energy_delivered_total_kwh, (uint8_t)ModbusDataType::FLOAT, 0},
+  // P1 provides totals at the net connection and no per-phase energy counters.
+  {0x1026, 1,    (uint8_t)MbSource::energy_delivered_total_kwh, (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x1028, 1,    (uint8_t)MbSource::energy_returned_total_kwh,  (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x1030, 1,    (uint8_t)MbSource::energy_returned_total_kwh,  (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x2000, 10,   (uint8_t)MbSource::line_voltage_l12_v, (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x2002, 10,   (uint8_t)MbSource::line_voltage_l23_v, (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x2004, 10,   (uint8_t)MbSource::line_voltage_l31_v, (uint8_t)ModbusDataType::FLOAT, 0},
   {0x2006, 10,   (uint8_t)MbSource::voltage_l1_v,       (uint8_t)ModbusDataType::FLOAT, 0},
   {0x2008, 10,   (uint8_t)MbSource::voltage_l2_v,       (uint8_t)ModbusDataType::FLOAT, 0},
   {0x200A, 10,   (uint8_t)MbSource::voltage_l3_v,       (uint8_t)ModbusDataType::FLOAT, 0},
@@ -111,7 +122,24 @@ static const ActiveRecipe kDtsu666Recipes[] = {
   {0x2014, 10000, (uint8_t)MbSource::net_power_l1_kw,    (uint8_t)ModbusDataType::FLOAT, 0},
   {0x2016, 10000, (uint8_t)MbSource::net_power_l2_kw,    (uint8_t)ModbusDataType::FLOAT, 0},
   {0x2018, 10000, (uint8_t)MbSource::net_power_l3_kw,    (uint8_t)ModbusDataType::FLOAT, 0},
+  // Assume unity power factor: reactive power is zero and apparent power is |P|.
+  {0x201A, 1,    (uint8_t)MbSource::constant,           (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x201C, 1,    (uint8_t)MbSource::constant,           (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x201E, 1,    (uint8_t)MbSource::constant,           (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x2020, 1,    (uint8_t)MbSource::constant,           (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x2022, 10,   (uint8_t)MbSource::apparent_power_total_va, (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x2024, 10,   (uint8_t)MbSource::apparent_power_l1_va,    (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x2026, 10,   (uint8_t)MbSource::apparent_power_l2_va,    (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x2028, 10,   (uint8_t)MbSource::apparent_power_l3_va,    (uint8_t)ModbusDataType::FLOAT, 0},
+  // Power factor uses 0.001 units.
+  {0x202A, 1,    (uint8_t)MbSource::constant,           (uint8_t)ModbusDataType::FLOAT, 1000},
+  {0x202C, 1,    (uint8_t)MbSource::constant,           (uint8_t)ModbusDataType::FLOAT, 1000},
+  {0x202E, 1,    (uint8_t)MbSource::constant,           (uint8_t)ModbusDataType::FLOAT, 1000},
+  {0x2030, 1,    (uint8_t)MbSource::constant,           (uint8_t)ModbusDataType::FLOAT, 1000},
   {0x2044, 1,    (uint8_t)MbSource::constant,           (uint8_t)ModbusDataType::FLOAT, 5000}, // Frequency: 0.01 Hz units (50 Hz).
+  // Alternate addresses used by the earlier DTSU666 register map.
+  {0x401E, 1,    (uint8_t)MbSource::energy_delivered_total_kwh, (uint8_t)ModbusDataType::FLOAT, 0},
+  {0x4028, 1,    (uint8_t)MbSource::energy_returned_total_kwh,  (uint8_t)ModbusDataType::FLOAT, 0},
 };
 
 static const ActiveRecipe kAlfenSocomecRecipes[] = {

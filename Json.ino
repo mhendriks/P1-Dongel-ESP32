@@ -636,6 +636,7 @@ if ( !hideMQTTsettings) {
   
   //MODBUS TCP settings
   ADD_SETTING("mb_map", "i", 0, 17, SelMap); //RTU+TCP
+  doc["mb_reverse_polarity"] = bModbusReversePolarity.load();
   ADD_SETTING("mb_id", "i", 1, 255, mb_config.id); //RTU+TCP
   ADD_SETTING("mb_port", "i", 0, 65535, mb_config.port); //TCP
   fillConnectorSettingsJson(doc);

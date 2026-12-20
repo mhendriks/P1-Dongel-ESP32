@@ -10,7 +10,7 @@ const chart = {data:{datasets:[{}]}, options:{title:{}}, update(){}};
 const context = vm.createContext({
   console:{log(){}}, SolarActive:false, objDAL:{getSolar:()=>solar},
   document:{getElementById:id=>nodes.get(id)}, trend_solar:chart,
-  t:key=>({'solar-unavailable':'Niet beschikbaar','dsh-inverter-power':'Omvormervermogen','dsh-solar-production':'Productie'}[key]),
+  t:key=>({'solar-unavailable':'Niet beschikbaar','dsh-inverter-power':'Omvormer','dsh-solar-production':'Productie'}[key]),
   formatValue:value=>value.toFixed(3), Pi_today:0, Pa_today:0,
   setDashboardWidgetAvailable:(id,value)=>{available=value;}
 });
@@ -21,7 +21,7 @@ function extract(name) {
 vm.runInContext(extract('refreshSolarSelfUse')+'\n'+extract('UpdateSolar'),context);
 context.UpdateSolar();
 assert.equal(available,true);
-assert.equal(nodes.get('dash_solar_title').textContent,'Omvormervermogen');
+assert.equal(nodes.get('dash_solar_title').textContent,'Omvormer');
 assert.equal(nodes.get('dash_solar_p').textContent,'Niet beschikbaar');
 assert.equal(nodes.get('scr').innerHTML,'-');
 assert.equal(nodes.get('seue').innerHTML,'-');

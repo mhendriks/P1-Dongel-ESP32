@@ -1,5 +1,14 @@
 [
+  { "register": 6,    "source": "constant",          "scale": 1,    "type": "int16", "value": 1 },
+  { "register": 7,    "source": "constant",          "scale": 1,    "type": "int16", "value": 10 },
   { "register": 11,   "source": "constant",          "scale": 1,    "type": "int16", "value": 167 },
+  { "register": 4126, "source": "energy_delivered_total_kwh", "scale": 1, "type": "float" },
+  { "register": 4134, "source": "energy_delivered_total_kwh", "scale": 1, "type": "float" },
+  { "register": 4136, "source": "energy_returned_total_kwh",  "scale": 1, "type": "float" },
+  { "register": 4144, "source": "energy_returned_total_kwh",  "scale": 1, "type": "float" },
+  { "register": 8192, "source": "line_voltage_l12_v", "scale": 10,   "type": "float" },
+  { "register": 8194, "source": "line_voltage_l23_v", "scale": 10,   "type": "float" },
+  { "register": 8196, "source": "line_voltage_l31_v", "scale": 10,   "type": "float" },
   { "register": 8198, "source": "voltage_l1_v",      "scale": 10,   "type": "float" },
   { "register": 8200, "source": "voltage_l2_v",      "scale": 10,   "type": "float" },
   { "register": 8202, "source": "voltage_l3_v",      "scale": 10,   "type": "float" },
@@ -10,6 +19,20 @@
   { "register": 8212, "source": "net_power_l1_kw",    "scale": 10000, "type": "float" },
   { "register": 8214, "source": "net_power_l2_kw",    "scale": 10000, "type": "float" },
   { "register": 8216, "source": "net_power_l3_kw",    "scale": 10000, "type": "float" },
-  { "register": 8260, "source": "constant",           "scale": 1,    "type": "float", "value": 5000.0 }
+  { "register": 8218, "source": "constant",           "scale": 1,    "type": "float", "value": 0 },
+  { "register": 8220, "source": "constant",           "scale": 1,    "type": "float", "value": 0 },
+  { "register": 8222, "source": "constant",           "scale": 1,    "type": "float", "value": 0 },
+  { "register": 8224, "source": "constant",           "scale": 1,    "type": "float", "value": 0 },
+  { "register": 8226, "source": "apparent_power_total_va", "scale": 10, "type": "float" },
+  { "register": 8228, "source": "apparent_power_l1_va",    "scale": 10, "type": "float" },
+  { "register": 8230, "source": "apparent_power_l2_va",    "scale": 10, "type": "float" },
+  { "register": 8232, "source": "apparent_power_l3_va",    "scale": 10, "type": "float" },
+  { "register": 8234, "source": "constant",           "scale": 1,    "type": "float", "value": 1000 },
+  { "register": 8236, "source": "constant",           "scale": 1,    "type": "float", "value": 1000 },
+  { "register": 8238, "source": "constant",           "scale": 1,    "type": "float", "value": 1000 },
+  { "register": 8240, "source": "constant",           "scale": 1,    "type": "float", "value": 1000 },
+  { "register": 8260, "source": "constant",           "scale": 1,    "type": "float", "value": 5000.0 },
+  { "register": 16414, "source": "energy_delivered_total_kwh", "scale": 1, "type": "float" },
+  { "register": 16424, "source": "energy_returned_total_kwh",  "scale": 1, "type": "float" }
 
 ]

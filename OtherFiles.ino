@@ -163,6 +163,7 @@ void writeSettingsDirect() {
   docw["raw-port"] = bRawPort;
   docw["led-prt"] = bLED_PRT;
   docw["mb_map"] = SelMap;
+  docw["mb_reverse_polarity"] = bModbusReversePolarity.load();
   docw["mb_id"] = mb_config.id;
   docw["mb_port"] = mb_config.port;
   docw["mb_baud"] = mb_config.baud;
@@ -333,7 +334,14 @@ void readSettings(bool show)
   
   temp = doc["basic-auth"]["pass"];
   if (temp) strlcpy(bAuthPW, temp, sizeof(bAuthPW));
-  if (doc["mb_map"].is<int>()) setModbusMapping(doc["mb_map"]);
+  const bool hasModbusMapping = doc["mb_map"].is<int>();
+  const int modbusMapping = doc["mb_map"].as<int>();
+  // Migrate the former standalone reversed DTSU666 profile.
+  const bool legacyReversePolarity = modbusMapping == 18;
+  if (hasModbusMapping || doc["mb_reverse_polarity"].is<bool>()) {
+    bModbusReversePolarity = doc["mb_reverse_polarity"] | legacyReversePolarity;
+  }
+  if (hasModbusMapping) setModbusMapping(legacyReversePolarity ? 2 : modbusMapping);
   if (doc["mb_id"].is<int>()) mb_config.id = doc["mb_id"];
   if (doc["mb_port"].is<int>()) mb_config.port = doc["mb_port"];
   if (doc["mb_baud"].is<int>()) mb_config.baud = doc["mb_baud"];
@@ -591,6 +599,7 @@ void updateSetting(const char *field, const char *newValue)
   #endif
 
   if (!stricmp(field, "mb_map")) setModbusMapping(String(newValue).toInt());  
+  if (!stricmp(field, "mb_reverse_polarity")) bModbusReversePolarity = (stricmp(newValue, "true") == 0);
   if (!stricmp(field, "mb_id")) {
     uint8_t oldModbusId = mb_config.id;
     uint8_t newModbusId = constrain(String(newValue).toInt(), 1, 255);

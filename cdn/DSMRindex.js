@@ -968,7 +968,6 @@ function UpdateSolar(){
 		if (title) {
 			title.dataset.i18nKey = json.hybrid ? "dsh-inverter-power" : "dsh-solar-production";
 			title.textContent = t(title.dataset.i18nKey);
-			title.classList.toggle("solar-hybrid-title", Boolean(json.hybrid));
 		}
 		trend_solar.update();
 		const daily = document.getElementById('dash_solar_p');
@@ -3784,6 +3783,7 @@ function splitSettingsUI() {
   
   const MODBUS_KEYS = new Set([
     "mb_map",
+    "mb_reverse_polarity",
     "mb_id",
     "mb_port",
     "mb_parity",
@@ -4683,6 +4683,7 @@ function initModbusMonitorControls() {
 			  if (data[i].type === undefined) {
 				sInput.setAttribute("type", "checkbox");
 				sInput.checked = data[i];
+				if (i === "mb_reverse_polarity") sInput.setAttribute("aria-label", fldDiv.textContent);
 				if (i === "dev-pairing") sInput.disabled = true;
 				if (i === "eid-planner") sInput.disabled = true;
 			  }
