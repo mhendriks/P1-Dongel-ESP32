@@ -1,0 +1,14 @@
+--- a/wm_strings_en.h
++++ b/wm_strings_en.h
+@@ -45,4 +45,4 @@
+ const char * const HTTP_PORTAL_MENU[] PROGMEM = {
+-"<form action='/wifi'    method='get'><button>Configure WiFi</button></form><br/>\n", // MENU_WIFI
+-"<form action='/0wifi'   method='get'><button>Configure WiFi (No scan)</button></form><br/>\n", // MENU_WIFINOSCAN
++"<form action='/wifi'    method='get'><button>Connect to WiFi</button></form><br/>\n", // MENU_WIFI
++"<form action='/0wifi'   method='get'><button>Connect to WiFi (No scan)</button></form><br/>\n", // MENU_WIFINOSCAN
+ "<form action='/info'    method='get'><button>Info</button></form><br/>\n", // MENU_INFO
+@@ -65,3 +65,3 @@
+ const char HTTP_FORM_START[]       PROGMEM = "<form method='POST' action='{v}'>";
+-const char HTTP_FORM_WIFI[]        PROGMEM = "<label for='s'>SSID</label><input id='s' name='s' maxlength='32' autocorrect='off' autocapitalize='none' placeholder='{v}'><br/><label for='p'>Password</label><input id='p' name='p' maxlength='64' type='password' placeholder='{p}'><input type='checkbox' id='showpass' onclick='f()'> <label for='showpass'>Show Password</label><br/>";
++const char HTTP_FORM_WIFI[]        PROGMEM = "<label for='s'>WiFi Name</label><input id='s' name='s' maxlength='32' autocorrect='off' autocapitalize='none' placeholder='{v}'><br/><label for='p'>Password</label><input id='p' name='p' maxlength='64' type='password' placeholder='{p}'><input type='checkbox' id='showpass' onclick='f()'> <label for='showpass'>Show Password</label><br/>";
+ const char HTTP_FORM_WIFI_END[]    PROGMEM = "";

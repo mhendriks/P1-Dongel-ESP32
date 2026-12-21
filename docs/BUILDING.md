@@ -281,8 +281,17 @@ These headers come from the ESP32 board support package rather than a separate A
   release. The firmware uses the v3-only `P1FieldWarning`, `P1Diagnostics` and
   `CompleteRaw(String&)` APIs; dsmr2Lib cannot be substituted without
   reverting those integrations.
-- `WiFiManager` (`WiFiManager.h`)
+- `WiFiManager` 2.0.17 (`WiFiManager.h`)
   Repo: <https://github.com/tzapu/WiFiManager>
+  Apply the [English portal labels patch](../patches/wifimanager-2.0.17-portal-labels.patch)
+  after installing this version. Run this from the repository root with the
+  Arduino sketchbook location set for your build:
+
+  ```bash
+  patch -N -p1 -d "$(arduino-cli config get directories.user)/libraries/WiFiManager" \
+    -i "$PWD/patches/wifimanager-2.0.17-portal-labels.patch"
+  ```
+
 - `CRC32` (`CRC32.h`)
   Repo: <https://github.com/bakercp/CRC32>
 - `eModbus` (`ModbusServerRTU.h`)

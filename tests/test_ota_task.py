@@ -17,13 +17,17 @@ class OtaTaskTest(unittest.TestCase):
         ota = (ROOT / 'Update.ino').read_text()
         source = r'''
 #include <cassert>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <cstdio>
 uint32_t clockMs = 0, remoteUpdateQueuedAt = 0;
 uint32_t millis() { return clockMs; }
 bool factoryResetPending = false, bUpdateSketch = true;
-volatile bool UpdateRequested = false, remoteUpdateTaskRunning = false;
+std::atomic_flag remoteUpdateQueueLock = ATOMIC_FLAG_INIT;
+bool remoteUpdateVerifiedHttps = false, downloadVerifiedHttps = false;
+std::atomic<bool> UpdateRequested{false};
+volatile bool remoteUpdateTaskRunning = false;
 char UpdateVersion[32] = "", remoteUpdateState[32] = "";
 int remoteUpdateProgress = 0, downloads = 0, creates = 0, deletes = 0;
 bool createOk = true;
@@ -38,8 +42,9 @@ void setRemoteUpdateStatus(const char* state, const char* = "") {
 void mockStrlcpy(char* dst, const char* src, size_t size) {
   snprintf(dst, size, "%s", src);
 }
-void RemoteUpdate(const char* version, bool sketch) {
+void RemoteUpdate(const char* version, bool sketch, bool verifiedHttps) {
   assert(!strcmp(version, "5.10.7") && sketch);
+  downloadVerifiedHttps = verifiedHttps;
   ++downloads;
   // Model the failed download returning without a reboot.
   UpdateRequested = false;
@@ -54,6 +59,7 @@ int xTaskCreate(void (*task)(void*), const char*, int, void*, int, void*) {
 '''
         source += function(ota, 'static void remoteUpdateTask(')
         source += function(ota, 'void handleRemoteUpdate(')
+        source += 'bool QueueRemoteUpdate(const char*, bool, bool = false);\n'
         source += function(ota, 'bool QueueRemoteUpdate(')
         source += r'''
 int main() {
@@ -72,6 +78,7 @@ int main() {
   assert(creates == 1 && downloads == 0);
   pendingTask(nullptr);
   assert(downloads == 1 && deletes == 1 && !UpdateRequested);
+  assert(!downloadVerifiedHttps);
   assert(!remoteUpdateTaskRunning);
   assert(QueueRemoteUpdate("5.10.7", true));
   clockMs += 1500;
@@ -79,7 +86,7 @@ int main() {
   handleRemoteUpdate();
   assert(!UpdateRequested && !remoteUpdateTaskRunning);
   assert(!strcmp(remoteUpdateState, "error"));
-  assert(QueueRemoteUpdate("5.10.7", true));
+  assert(QueueRemoteUpdate("5.10.7", true, true));
   clockMs += 1500;
   createOk = true;
   factoryResetPending = true;
@@ -89,6 +96,7 @@ int main() {
   handleRemoteUpdate();
   pendingTask(nullptr);
   assert(downloads == 2 && !UpdateRequested && !remoteUpdateTaskRunning);
+  assert(downloadVerifiedHttps);
 }
 '''
         with tempfile.TemporaryDirectory() as temp:

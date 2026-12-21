@@ -36,6 +36,7 @@
 #endif
 
 static WiFiClientSecure webhookTlsClient;
+static WiFiClientSecure powerCWebhookTlsClient;
 #ifdef DEBUG
 static WiFiClient webhookPlainClient;
 #endif
@@ -137,14 +138,48 @@ static bool validPostUrl(const char* url) {
 
 // A local plain-HTTP mock is available only in a DEBUG build. Production
 // endpoints are HTTPS-only and always use the TLS transport.
-static bool webhookHttpBegin(HTTPClient& http, const char* url) {
+static bool webhookHttpBegin(HTTPClient& http, const char* url, bool verifiedHttps = false) {
   http.setConnectTimeout(POST_CONNECT_TIMEOUT_MS);
   http.setTimeout(POST_READ_TIMEOUT_MS);
   if (!validPostUrl(url)) return false;
+  if (verifiedHttps) return http.begin(powerCWebhookTlsClient, url);
 #ifdef DEBUG
   if (!strncmp(url, "http://", 7)) return http.begin(webhookPlainClient, url);
 #endif
   return http.begin(webhookTlsClient, url);
+}
+
+static bool isNewerPowerCFirmware(const char* version) {
+  uint32_t packed = 0;
+  for (uint8_t part = 0; part < 3; ++part) {
+    if (*version < '0' || *version > '9') return false;
+    if (*version == '0' && version[1] >= '0' && version[1] <= '9') return false;
+    uint32_t number = 0;
+    do {
+      number = number * 10 + (*version++ - '0');
+      if (number > 255) return false;
+    } while (*version >= '0' && *version <= '9');
+    packed = (packed << 8) | number;
+
+    if (*version != (part < 2 ? '.' : '\0')) return false;
+    ++version;
+  }
+  return packed > packed_version_u32();
+}
+
+static void powerCApplyOtaCommand(const JsonDocument& doc) {
+  if (doc["command"] != "OTAupdate" || factoryResetPending || UpdateRequested) return;
+  const JsonString version = doc["firmware_version"].as<JsonString>();
+  const char* target = version.c_str();
+  if (!target || version.size() != strlen(target) || !isNewerPowerCFirmware(target)) return;
+
+  String error;
+  if (!RemoteUpdateAvailable(target, &error, true)) {
+    DebugTf("PowerC OTA: %s unavailable (%s)\r\n", target, error.c_str());
+    return;
+  }
+  if (factoryResetPending) return;
+  if (!QueueRemoteUpdate(target, true, true)) DebugTln(F("PowerC OTA: update could not be queued"));
 }
 
 void ProcessPostProvisioning() {
@@ -786,9 +821,10 @@ void PostWebhookFromWorker(const WorkerWebhookPayload& payload) {
     const bool isKemp = settingHttpPostProvider == HTTP_POST_KEMP;
     const bool isMeent = settingHttpPostProvider == HTTP_POST_MEENT;
     const char* url = isKemp ? kempUrl : settingHttpPostUrl;
+    const bool verifiedPowerC = isPowerCMode() && !strncmp(url, "https://", 8);
     int status = -1;
     String response;
-    if (webhookHttpBegin(http, url)) {
+    if (webhookHttpBegin(http, url, verifiedPowerC)) {
       http.addHeader("Content-Type", "application/json");
       if (!isKemp && settingHttpPostAuth == 1 && strlen(settingHttpPostAuthKey))
         http.addHeader("Authorization", "Bearer " + String(settingHttpPostAuthKey));
@@ -815,12 +851,18 @@ void PostWebhookFromWorker(const WorkerWebhookPayload& payload) {
         meentApiKeyState = MEENT_OK; meentApiKeyHttpStatus = status;
         meentApplyServerInterval(response);
       }
-      if (!isKemp && settingHttpPostAcceptInterval) {
+      const bool powerCOtaResponse = verifiedPowerC && status == HTTP_CODE_OK;
+      if ((!isKemp && settingHttpPostAcceptInterval) || powerCOtaResponse) {
         JsonDocument doc;
-        const int interval = deserializeJson(doc, response) ? 0 :
-            (doc["interval_s"].is<int>() ? doc["interval_s"].as<int>() : (doc["interval"] | 0));
-        if (interval >= 1 && interval <= 3600 && interval != settingHttpPostInterval) {
-          settingHttpPostInterval = interval; savePostSettings();
+        if (!deserializeJson(doc, response)) {
+          if (settingHttpPostAcceptInterval) {
+            const int interval = doc["interval_s"].is<int>()
+                ? doc["interval_s"].as<int>() : (doc["interval"] | 0);
+            if (interval >= 1 && interval <= 3600 && interval != settingHttpPostInterval) {
+              settingHttpPostInterval = interval; savePostSettings();
+            }
+          }
+          if (powerCOtaResponse) powerCApplyOtaCommand(doc);
         }
       }
       if (isKemp) kempLogPushRecovered();
@@ -1033,6 +1075,9 @@ void StartWebhook() {
   // The handshake has an independent timeout (seconds), not the HTTP read
   // timeout. Leaving its SDK default would block the shared worker for 120s.
   webhookTlsClient.setHandshakeTimeout(POST_TLS_TIMEOUT_S);
+  powerCWebhookTlsClient.useBuiltinCACertBundle();
+  powerCWebhookTlsClient.setTimeout(POST_READ_TIMEOUT_MS);
+  powerCWebhookTlsClient.setHandshakeTimeout(POST_TLS_TIMEOUT_S);
 #ifdef POST_MEENT
   // Queue provisioning after network, filesystem and the worker are ready.
   // It is non-blocking and only runs on a fresh/cleared API-key setting.

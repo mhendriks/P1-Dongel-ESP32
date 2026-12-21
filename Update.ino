@@ -14,6 +14,8 @@ static char remoteUpdateState[16] = "idle";
 static char remoteUpdateDetail[64] = "";
 static uint8_t remoteUpdateProgress = 0;
 static uint32_t remoteUpdateQueuedAt = 0;
+static std::atomic_flag remoteUpdateQueueLock = ATOMIC_FLAG_INIT;
+static bool remoteUpdateVerifiedHttps = false;
 static uint32_t updateLedLastToggleMs = 0;
 static bool updateLedOn = false;
 static char latestFirmwareVersion[15] = _VERSION_ONLY;
@@ -21,7 +23,7 @@ static const char* const ESPHOME_OTA_ROOT = "http://ota.smart-stuff.nl/esphome/"
 static volatile bool remoteUpdateTaskRunning = false;
 
 static void remoteUpdateTask(void* parameter) {
-  RemoteUpdate(UpdateVersion, bUpdateSketch);
+  RemoteUpdate(UpdateVersion, bUpdateSketch, remoteUpdateVerifiedHttps);
   remoteUpdateTaskRunning = false;
   vTaskDelete(nullptr);
 }
@@ -89,24 +91,28 @@ void RemoteUpdate() {
   httpServer.send(303, "text/html", "");
 }
 
-bool QueueRemoteUpdate(const char* versie, bool sketch) {
+bool QueueRemoteUpdate(const char* versie, bool sketch, bool verifiedHttps) {
   if (!versie || !strlen(versie)) {
     LogFile("OTA ERROR: missing version argument", true);
     return false;
   }
 
-  if (UpdateRequested) {
-    LogFile("OTA ERROR: update already queued", true);
+  if (remoteUpdateQueueLock.test_and_set()) return false;
+  if (UpdateRequested || factoryResetPending) {
+    remoteUpdateQueueLock.clear();
+    LogFile("OTA ERROR: update or factory reset already pending", true);
     return false;
   }
 
   strlcpy(UpdateVersion, versie, sizeof(UpdateVersion));
   bUpdateSketch = sketch;
+  remoteUpdateVerifiedHttps = verifiedHttps;
   remoteUpdateQueuedAt = millis();
   remoteUpdateProgress = 0;
   setRemoteUpdateStatus("queued", versie);
   MQTTSetHAUpdateState(true, 10);
   UpdateRequested = true;
+  remoteUpdateQueueLock.clear();
   return true;
 }
 
@@ -127,10 +133,15 @@ static bool ResolveESPHomeTargetFile(String& otaFile, String* errorDetail) {
   }
 }
 
-static bool BuildRemoteUpdatePath(const char* versie, String& path, String& otaFile, String* errorDetail = nullptr) {
+static bool BuildRemoteUpdatePath(const char* versie, String& path, String& otaFile,
+                                  String* errorDetail, bool verifiedHttps) {
   if (!versie || !strlen(versie)) return false;
 
   if (strcmp(versie, "esphome") == 0) {
+    if (verifiedHttps) {
+      if (errorDetail) *errorDetail = "unsupported_firmware";
+      return false;
+    }
     if (!ResolveESPHomeTargetFile(otaFile, errorDetail)) return false;
     path = String(ESPHOME_OTA_ROOT) + otaFile;
     return true;
@@ -140,20 +151,31 @@ static bool BuildRemoteUpdatePath(const char* versie, String& path, String& otaF
   otaFile = strcmp(versie, "4-sketch-latest") == 0 ? "" : "DSMR-API-V";
   otaFile += String(versie) + "_" + flashSize + "Mb.bin";
   path = String(BaseOTAurl) + otaFile;
+  if (verifiedHttps && path.startsWith("http://")) path = "https://" + path.substring(7);
+  if (verifiedHttps && !path.startsWith("https://")) {
+    if (errorDetail) *errorDetail = "https_required";
+    return false;
+  }
   return true;
 }
 
-bool RemoteUpdateAvailable(const char* versie, String* errorDetail) {
+bool RemoteUpdateAvailable(const char* versie, String* errorDetail, bool verifiedHttps) {
   String path;
   String otaFile;
-  if (!BuildRemoteUpdatePath(versie, path, otaFile, errorDetail)) {
+  if (!BuildRemoteUpdatePath(versie, path, otaFile, errorDetail, verifiedHttps)) {
     if (errorDetail && !errorDetail->length()) *errorDetail = "missing_argument";
     return false;
   }
 
   WiFiClient client;
+  WiFiClientSecure secureClient;
+  if (verifiedHttps) {
+    secureClient.useBuiltinCACertBundle();
+    secureClient.setHandshakeTimeout(5);
+  }
+  WiFiClient& updateClient = verifiedHttps ? static_cast<WiFiClient&>(secureClient) : client;
   HTTPClient http;
-  if (!http.begin(client, path.c_str())) {
+  if (!http.begin(updateClient, path.c_str())) {
     if (errorDetail) *errorDetail = "begin_failed";
     return false;
   }
@@ -173,7 +195,7 @@ bool RemoteUpdateAvailable(const char* versie, String* errorDetail) {
   return false;
 }
 
-bool RemoteUpdateNow(const char* versie, bool sketch, String* errorDetail) {
+bool RemoteUpdateNow(const char* versie, bool sketch, String* errorDetail, bool verifiedHttps) {
   if (!versie || !strlen(versie)) {
     LogFile("OTA ERROR: missing version argument", true);
     if (errorDetail) *errorDetail = "missing_argument";
@@ -181,12 +203,18 @@ bool RemoteUpdateNow(const char* versie, bool sketch, String* errorDetail) {
   }
 
   WiFiClient client;
+  WiFiClientSecure secureClient;
+  if (verifiedHttps) {
+    secureClient.useBuiltinCACertBundle();
+    secureClient.setHandshakeTimeout(5);
+  }
+  WiFiClient& updateClient = verifiedHttps ? static_cast<WiFiClient&>(secureClient) : client;
   String path, otaFile, _versie = versie;
   t_httpUpdate_return ret;
 
   Debugln(F("\n!!! OTA UPDATE !!!"));
 
-  if (!BuildRemoteUpdatePath(versie, path, otaFile, errorDetail)) {
+  if (!BuildRemoteUpdatePath(versie, path, otaFile, errorDetail, verifiedHttps)) {
     if (errorDetail && !errorDetail->length()) *errorDetail = "missing_argument";
     return false;
   }
@@ -207,7 +235,7 @@ bool RemoteUpdateNow(const char* versie, bool sketch, String* errorDetail) {
   httpUpdate.onError(update_error);
   httpUpdate.rebootOnUpdate(false); 
   
-  ret = httpUpdate.update(client, path.c_str());
+  ret = httpUpdate.update(updateClient, path.c_str());
   bool ok = false;
   switch (ret) {
       case HTTP_UPDATE_FAILED:
@@ -302,7 +330,6 @@ bool CheckNewVersion(bool* checkSucceeded) {
   else if ((maj == _VERSION_MAJOR) && (min == _VERSION_MINOR) && (fix > _VERSION_PATCH)) bNewVersionAvailable = true;
 
   if (bNewVersionAvailable) {
-    strlcpy(UpdateVersion, manifestVersion, sizeof(UpdateVersion));
     LogFile("AutoUpdate: NEW stable version available", true);
   } else {
     LogFile("AutoUpdate: NO new stable version available", true);
@@ -346,7 +373,7 @@ void ManifestCheckFromWorker() {
   }
 
   LogFile("AutoUpdate: starting OTA install", true);
-  QueueRemoteUpdate(UpdateVersion, true);
+  QueueRemoteUpdate(LatestFirmwareVersion(), true);
   manifestCheckPending = false;
 }
 
@@ -444,10 +471,10 @@ void update_error(int err) {
 }
 
 //---------------
-void RemoteUpdate(const char* versie, bool sketch){
+void RemoteUpdate(const char* versie, bool sketch, bool verifiedHttps){
   (void)sketch;
   String ignored;
-  if (!RemoteUpdateNow(versie, sketch, &ignored)) MQTTSetHAUpdateState(false);
+  if (!RemoteUpdateNow(versie, sketch, &ignored, verifiedHttps)) MQTTSetHAUpdateState(false);
   UpdateRequested = false;
 } //RemoteUpdate
 

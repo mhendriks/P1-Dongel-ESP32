@@ -293,9 +293,16 @@ static void wifiProvisioningPrepareRetry() {
   wifiProvisioningRetryPrepared = true;
 }
 
-static void setupWifiProvisioningSuccessPage() {
-  // This callback runs after WiFiManager has created its web server but before
-  // it installs its own routes. Our distinct route therefore remains intact.
+static void setupWifiProvisioningRoutes() {
+  // WiFiManager calls this before registering its own routes. The web server
+  // uses the first matching handler, so PowerC can skip the menu at "/".
+  if (isPowerCMode()) {
+    manageWiFi.server->on("/", HTTP_GET, []() {
+      // Use the hotspot address even when a captive portal probe uses another host.
+      manageWiFi.server->sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/wifi");
+      manageWiFi.server->send(302, "text/plain", "");
+    });
+  }
   manageWiFi.server->on("/provisioning-success", []() {
     if (WiFi.status() == WL_CONNECTED) {
       sendWifiProvisioningPage(wifiProvisioningSuccessPage());
@@ -316,18 +323,14 @@ static void setupWifiProvisioningSuccessPage() {
   });
 }
 
-// WiFiManager 2.0.17 hardcodes the English labels and can still render
-// configured IP fields when setShowStaticFields(false) is used.
+// WiFiManager 2.0.17 can still render configured IP fields when
+// setShowStaticFields(false) is used.
 static const char WIFI_PROVISIONING_PORTAL_HEAD[] PROGMEM =
   "<style>.powerc form[action='wifisave'] hr,.powerc form[action='wifisave'] hr+br,"
   ".powerc label[for='ip'],.powerc label[for='gw'],.powerc label[for='sn'],.powerc label[for='dns'],"
   ".powerc label[for='ip']+br,.powerc label[for='gw']+br,.powerc label[for='sn']+br,.powerc label[for='dns']+br,"
   ".powerc input#ip,.powerc input#gw,.powerc input#sn,.powerc input#dns{display:none}</style>"
   "<script>addEventListener('DOMContentLoaded',()=>{"
-  "const connect=document.querySelector(\"form[action='/wifi'] button\");"
-  "if(connect)connect.textContent='Connect to WiFi';"
-  "const name=document.querySelector(\"label[for='s']\");"
-  "if(name)name.textContent='WiFi Name';"
   "if(document.body.classList.contains('powerc')){"
   "for(const status of document.querySelectorAll('.msg')){"
   "if(status.textContent.trim()==='No AP set')status.remove();"
@@ -670,15 +673,11 @@ void startWiFi(const char* hostname, int timeOut) {
   manageWiFi.setRemoveDuplicateAPs(false);
   manageWiFi.setScanDispPerc(true);
   manageWiFi.setClass(powerC ? "invert powerc" : "invert");
-  if (powerC) {
-    const char* menu[] = {"wifi"};
-    manageWiFi.setMenu(menu, 1);
-  }
 #ifdef POWERC_WIFI_PORTAL_TITLE
   if (powerC) manageWiFi.setTitle(POWERC_WIFI_PORTAL_TITLE);
 #endif
   manageWiFi.setAPStaticIPConfig(IPAddress(4,3,2,1), IPAddress(4,3,2,1), IPAddress(255,255,255,0)); //Samsung fix
-  manageWiFi.setWebServerCallback(setupWifiProvisioningSuccessPage);
+  manageWiFi.setWebServerCallback(setupWifiProvisioningRoutes);
   manageWiFi.setPreSaveConfigCallback(wifiProvisioningConnectStarted);
   manageWiFi.setSaveConfigCallback(saveWifiIPConfig);
   manageWiFi.setCustomHeadElement(WIFI_PROVISIONING_PORTAL_HEAD);

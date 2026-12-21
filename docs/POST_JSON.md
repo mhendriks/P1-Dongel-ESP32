@@ -77,8 +77,9 @@ Provision the standard firmware with this file at `/post.json` in LittleFS:
 ```
 
 The interval, payload and authentication above are examples; use the agreed
-server settings. PowerC uses the generic POST transport and payload,
-including the Chip-ID in `id`; it does not use KEMP's command protocol.
+server settings. PowerC uses the generic POST payload, including the Chip-ID
+in `id`. HTTPS connections to the configured endpoint verify its certificate
+with the ESP32's built-in CA bundle.
 
 Startup imports the file before starting networking, stores it in NVS and
 removes the file. Subsequent boots restore the same provider from NVS.
@@ -109,3 +110,19 @@ normal hotspot and local-server behavior at the next boot. The physical
 button reset thresholds are the same for every provider.
 No PowerC compiler option is required. Flashing a firmware sketch alone
 does not provision files; include the LittleFS filesystem image as well.
+
+### Remote firmware updates
+
+To request an update, return HTTP 200 with a JSON body such as:
+
+```json
+{"command":"OTAupdate","firmware_version":"5.11.8"}
+```
+
+Send the command only to the dongle you want to update. The version must be
+a published firmware version newer than the running version, in `major.minor.patch`
+format. The device checks and downloads the image for its hardware profile from
+the configured Smart Stuff OTA path over certificate-verified HTTPS. The update
+retains saved WiFi credentials and PowerC provisioning. PowerC accepts the
+command independently of `accept_interval` and sends no separate KEMP-style
+acknowledgement. Dongles must first run firmware containing this feature.
