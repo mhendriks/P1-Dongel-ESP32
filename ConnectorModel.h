@@ -23,6 +23,20 @@ struct BatteryConnectorConfig : ConnectorConfig {
   ConnectorField soc {843, CONNECTOR_U16, 1, false};
   ConnectorField state {844, CONNECTOR_U16, 1, false};
   int16_t idle = 0, charging = 1, discharging = 2;
+  bool stateFromPower = false;
+  uint16_t idleThresholdW = 10;
+
+  const char* operatingState(double powerW, uint16_t state) const {
+    if (stateFromPower) {
+      if (powerW > idleThresholdW) return "Charging";
+      if (powerW < -double(idleThresholdW)) return "Discharging";
+      return "Idle";
+    }
+    if (state == uint16_t(charging)) return "Charging";
+    if (state == uint16_t(discharging)) return "Discharging";
+    if (state == uint16_t(idle)) return "Idle";
+    return "Unknown";
+  }
 };
 struct PvConnectorConfig : ConnectorConfig {
   PvConnectorConfig() { port = 1502; id = 1; }
@@ -33,11 +47,14 @@ struct PvConnectorConfig : ConnectorConfig {
 };
 // Recognize SolarEdge hybrid installations only with an enabled battery
 // connector. Other/custom inverters can opt in explicitly.
-inline bool connectorPvHybrid(const PvConnectorConfig& pv, const BatteryConnectorConfig& battery) {
-  return pv.hybrid || (battery.enabled && pv.ip[0] && !strcmp(pv.ip, battery.ip) &&
+inline bool connectorSolarEdgeHybrid(const PvConnectorConfig& pv, const BatteryConnectorConfig& battery) {
+  return battery.enabled && pv.ip[0] && !strcmp(pv.ip, battery.ip) &&
       pv.port == battery.port && pv.id == battery.id &&
       pv.power.reg == 40083 && pv.power.type == CONNECTOR_S16 &&
-      battery.power.reg == 57716 && battery.power.type == CONNECTOR_F32);
+      battery.power.reg == 57716 && battery.power.type == CONNECTOR_F32;
+}
+inline bool connectorPvHybrid(const PvConnectorConfig& pv, const BatteryConnectorConfig& battery) {
+  return pv.hybrid || connectorSolarEdgeHybrid(pv, battery);
 }
 inline uint8_t connectorWordCount(const ConnectorField& field) {
   return field.type >= CONNECTOR_U32 ? 2 : 1;

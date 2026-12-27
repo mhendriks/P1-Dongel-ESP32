@@ -631,6 +631,8 @@
   "dict_victron_accu_port": "TCP port",
   "dict_victron_accu_interval": "Poll interval (seconds)",
   "dict_battery_idle_code": "Idle state code",
+  "dict_battery_state_from_power": "Derive operating state from power",
+  "dict_battery_idle_threshold_w": "Idle threshold (W)",
   "dict_battery_charging_code": "Charging state code",
   "dict_battery_discharging_code": "Discharging state code",
   "dict_pv_modbus_enabled": "Enable PV connector",

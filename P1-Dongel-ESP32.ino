@@ -51,7 +51,7 @@ Arduino-IDE settings for P1 Dongle hardware ESP32:
   - Upload Speed: "961600"                                                                                
   - Port: <select port>
 
-5.12.0
+5.x.0
 - dynamic prices 
 - 3 button control (a-pair, b-reboot, c=factory reset)
 - installer web popup via branded popup
@@ -78,12 +78,11 @@ V6
 // #define DEBUG  
 // #define XTRA_LOG
 
-//---  PROFILES  ---
-// #define ULTRA            //ultra (mini) dongle
-// #define ETHERNET         //ethernet dongle
-// #define ETH_P1EP         //ethernet pro+ dongle
-// #define NRG_DONGLE       // + D1MC + NRGDH + W1MC
-// #define _P1P
+// ESP32-S3 selects ULTRA. ESP32 and ESP32-C3 default to NRG_DONGLE.
+// Optional ESP32/ESP32-C3 profile overrides:
+// #define _P1P             // P1 Dongle Pro
+// #define ETHERNET         // Ethernet Dongle Pro
+// #define ETH_P1EP         // Ethernet Dongle Pro+
 
 //SPECIAL
 // #define __Az__

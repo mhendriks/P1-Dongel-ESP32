@@ -416,9 +416,7 @@ void P2PSendActualData(){
   else ActualData.Gas = UINT32_MAX; 
   if ( WtrMtr ) ActualData.Water  = (waterDelivered * 1000) - dataYesterday.water;
   else ActualData.Water = UINT32_MAX;
-  ActualData.Esolar = totalSolarDailyWh();
-  
-  ActualData.Psolar = solarPanelActualW();
+  solarPanelReadings(ActualData.Psolar, ActualData.Esolar);
   
   esp_err_t rs = esp_now_send(NULL, (uint8_t *) &ActualData, sizeof(ActualData));
   if (rs != ESP_OK) Debugf("P2P actual send failed: %d\n", (int)rs);

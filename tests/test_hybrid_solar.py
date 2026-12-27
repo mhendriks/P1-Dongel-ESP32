@@ -1,4 +1,4 @@
-"""Exercise production PV handlers, API and baseline with hybrid AC readings."""
+"""Exercise production PV handlers, the monitor estimate, and the hybrid AC API."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -73,7 +73,9 @@ int main() {
 #include <cassert>
 #include <ctime>
 #include "ConnectorModel.h"
+#include "espnow.h"
 using std::max;
+using std::min;
 class String : public std::string {
  public:
   using std::string::string;
@@ -84,29 +86,66 @@ class String : public std::string {
 struct ApiResponse { int status; const char* contentType; String body; };
 constexpr uint32_t SECS_PER_DAY = 86400;
 uint32_t clockMs = 100, writes = 0;
+int localDay = 25;
 uint32_t millis() { return clockMs; }
-int year() { return 2026; }
-int month() { return 11; }
-int day() { return 25; }
+int year(time_t = 0) { return 2026; }
+int month(time_t = 0) { return 11; }
+int day(time_t = 0) { return localDay; }
 time_t now() { return 1795600000; }
 time_t epoch(const char*, size_t, bool) { return now(); }
 void apiWsMarkLiveDirty() {}
 struct Preferences {
+ static inline std::string savedEstimate;
  bool begin(const char*, bool) { return true; }
- size_t getBytesLength(const char*) { return 0; }
- void getBytes(const char*, void*, size_t) {}
- void putBytes(const char*, const void*, size_t) { ++writes; }
+ size_t getBytesLength(const char* key) { return strcmp(key, "estimate-v1") ? 0 : savedEstimate.size(); }
+ size_t getBytes(const char* key, void* dest, size_t size) {
+   if (getBytesLength(key) != size) return 0;
+   memcpy(dest, savedEstimate.data(), size);
+   return size;
+ }
+ size_t putBytes(const char* key, const void* value, size_t size) {
+   if (!strcmp(key, "estimate-v1")) savedEstimate.assign(static_cast<const char*>(value), size);
+   ++writes;
+   return size;
+ }
  void end() {}
 };
 PvConnectorConfig pvModbusConfig;
 BatteryConnectorConfig victronModbusConfig;
+uint32_t totalSolarDailyWh();
 '''
+        code += (ROOT / 'SolarEstimate.ino').read_text()
         code += solar[:solar.index('static uint16_t LastSolarFetchDurationMs')]
         for signature in ('uint32_t totalSolarDailyWh(', 'uint32_t totalSolarDailyWhForTimestamp(',
                           'uint32_t totalSolarInstalledWp(', 'ApiResponse solarApiResponse(',
                           'bool fillDashSolarJson('):
             code += function(solar, signature)
         code += r'''
+ActualData_t ActualData, receivedActuals;
+bool espNowReadyForPeerData() { return true; }
+bool bNRGMenabled = true, en_connected = true;
+time_t actT = now();
+struct MeterValue { uint32_t int_val() const { return 100; } };
+struct {
+ MeterValue power_delivered, power_returned;
+ MeterValue energy_delivered_tariff1, energy_delivered_tariff2;
+ MeterValue energy_returned_tariff1, energy_returned_tariff2;
+} DSMRdata;
+struct { uint32_t t1, t2, t1r, t2r, gas, water; } dataYesterday{};
+bool mbusGas = false, WtrMtr = false;
+uint32_t gasDelivered = 0, waterDelivered = 0;
+uint32_t outputPowerInt(uint32_t value) { return value; }
+uint32_t outputEnergyUint32(uint32_t value) { return value; }
+using esp_err_t = int;
+constexpr esp_err_t ESP_OK = 0;
+void Debugf(const char*, ...) {}
+esp_err_t esp_now_send(const uint8_t*, const uint8_t* bytes, size_t size) {
+ assert(size == sizeof(receivedActuals));
+ memcpy(&receivedActuals, bytes, size);
+ assert(receivedActuals.type == NRGACTUALS);
+ return ESP_OK;
+}
+
 enum { NW_ETH, NW_WIFI };
 int netw_state = NW_WIFI;
 struct ReplayClient {
@@ -121,9 +160,16 @@ struct ReplayClient {
  void sampleRejected(uint8_t) { ++rejected; }
 } pvModbusClient;
 '''
+        code += function((ROOT / 'espnow.ino').read_text(), 'void P2PSendActualData(')
         code += function((ROOT / '_mbus.ino').read_text(), 'void handleModbusPv(')
         code += r'''
 int main() {
+ uint32_t panelW = UINT32_MAX, panelWh = UINT32_MAX;
+ auto readPanelPacket = [&]() {
+   P2PSendActualData();
+   panelW = receivedActuals.Psolar;
+   panelWh = receivedActuals.Esolar;
+ };
  pvModbusConfig.enabled = true;
  strcpy(pvModbusConfig.ip, "192.168.2.186");
  pvModbusConfig.wp = 7950;
@@ -141,7 +187,8 @@ int main() {
  assert(totalSolarDailyWh() == UINT32_MAX);
  pvModbusClient.updated = 1; handleModbusPv();
  assert(modbusPvAvailable() && modbusPvActualW() == -1246);
- assert(solarPanelActualW() == UINT32_MAX);
+ readPanelPacket();
+ assert(panelW == UINT32_MAX && panelWh == UINT32_MAX);
  assert(pvModbusClient.accepted == 1 && pvModbusClient.rejected == 0);
  pvModbusClient.updated = 2; handleModbusPv();
  assert(writes == 0 && !solarDailyAvailable());
@@ -186,7 +233,8 @@ int main() {
  assert(dash["solar"]["daily_available"] == true);
  assert(dash["solar"]["total"]["daily"] == 500);
  pvModbusClient.power = 1234; pvModbusClient.updated = 1; handleModbusPv();
- assert(solarPanelActualW() == 1234);
+ readPanelPacket();
+ assert(panelW == 1234 && panelWh == 500);
  clockMs += 21000;
  api.clear(); deserializeJson(api, solarApiResponse().body);
  assert(api["total"]["daily"] == 500 && api["total"]["actual"].isNull());
@@ -194,9 +242,73 @@ int main() {
  pvModbusConfig.hybrid = true; Omniksol.Available = true; Omniksol.Daily = 2000;
  assert(totalSolarDailyWh() == UINT32_MAX);
  assert(totalSolarDailyWhForTimestamp("261125120000W") == UINT32_MAX);
- assert(solarPanelActualW() == UINT32_MAX);
+ readPanelPacket();
+ assert(panelW == UINT32_MAX && panelWh == UINT32_MAX);
  pvModbusConfig.enabled = false;
  assert(totalSolarDailyWh() == 2000);
+
+ // Exercise the data used by the monitor, with the simulator's night discharge
+ // and a second case where measurement noise leaves a 15 W positive remainder.
+ pvModbusConfig.enabled = true;
+ victronModbusConfig.enabled = true;
+ victronModbusConfig.idle = 7;
+ victronModbusConfig.charging = 3;
+ victronModbusConfig.discharging = 4;
+ Omniksol.Available = false; Omniksol.Daily = 0;
+ ++localDay;
+ invalidateModbusPv();
+ auto replay = [](int acW, int batteryW, uint16_t state) {
+   clockMs += 5000;
+   sampleHybridBatteryPower(batteryW, state);
+   pvModbusClient.power = acW;
+   pvModbusClient.updated = 1;
+   handleModbusPv();
+ };
+ for (int i = 0; i < 4320; ++i) {
+   replay(i % 2 ? 1200 : 1215, -1200, 4);
+   pvModbusClient.energy += 2; // The inverter's AC lifetime counter rises.
+   pvModbusClient.updated = 2; handleModbusPv();
+   readPanelPacket();
+   assert(panelW == 0 && panelWh == 0);
+ }
+ // A polarity reversal in the raw battery register still follows SolarEdge status.
+ replay(1200, 1250, 4);
+ readPanelPacket();
+ assert(panelW == 0 && panelWh == 0);
+ replay(-1000, 1000, 3); // Grid charging after dark.
+ readPanelPacket();
+ assert(panelW == 0 && panelWh == 0);
+ assert(totalSolarDailyWh() == UINT32_MAX); // Existing hybrid web/history behavior.
+
+ ++localDay;
+ replay(1500, 1000, 3);
+ readPanelPacket();
+ assert(panelW == 2500 && panelWh == 0);
+ for (int i = 0; i < 720; ++i) replay(1500, 1000, 3);
+ readPanelPacket();
+ assert(panelW == 2500 && panelWh == 2500);
+ const uint64_t energyBeforeGap = hybridPvDay.twiceWattMilliseconds;
+ clockMs += 30000;
+ pvModbusClient.updated = 1; handleModbusPv(); // An AC update alone is insufficient.
+ readPanelPacket();
+ assert(panelW == UINT32_MAX && panelWh == UINT32_MAX);
+ replay(1500, 1000, 3);
+ assert(hybridPvDay.twiceWattMilliseconds == energyBeforeGap);
+ readPanelPacket();
+ assert(panelW == 2500 && panelWh == 2500);
+
+ // Restore the latest checkpoint without filling the off-time or carrying it past midnight.
+ hybridPvDay = {};
+ clearHybridPvSamples();
+ replay(1500, 1000, 3);
+ readPanelPacket();
+ assert(panelW == 2500 && panelWh == 2500);
+ ++localDay;
+ readPanelPacket();
+ assert(panelW == UINT32_MAX && panelWh == UINT32_MAX);
+ replay(1200, -1200, 4);
+ readPanelPacket();
+ assert(panelW == 0 && panelWh == 0);
 }
 '''
         with tempfile.TemporaryDirectory() as directory:

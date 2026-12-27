@@ -45,8 +45,21 @@ the sign for a device with the opposite convention.
 Existing `victron_accu_enabled`, `victron_accu_ip` and `victron_accu_id` settings
 continue to work without migration. Missing mapping settings use the defaults.
 The existing `/api/v2/accu`, dashboard and ESP-NOW battery consumers continue to
-use the battery data. A sample is published only after all three values have
-been read successfully. Invalid state-of-charge readings are rejected.
+use the battery data. With the default operating state source, a sample is
+published after all three registers have been read successfully. Invalid
+state-of-charge readings are rejected.
+
+### Operating state from power
+
+Enable **Derive operating state from power** to read only power and state of
+charge. The dongle uses the scaled wattage to report charging above the idle
+threshold and discharging below the negative threshold. Readings at either
+boundary and between them are idle. The default threshold is **10 W**.
+
+On the reported AlphaESS SMILE installation, holding register **294** is
+`int16` in watts and is positive during discharge. Set its power multiplier
+to **−1** so the dongle reports negative watts during discharge. Keep the
+working state-of-charge mapping and enable the power-based operating state.
 
 ### SolarEdge battery preset
 
@@ -87,8 +100,7 @@ Set the SF register to zero to use only the manual multiplier. SunSpec
 unavailable readings and invalid exponents are rejected. PV power and energy
 are published independently, each only after its own optional exponent has
 been read successfully. A failed energy read does not block power, and vice
-versa. An energy update never refreshes the age of the power reading. Battery
-power, SOC and state still require a complete successful battery cycle.
+versa. An energy update never refreshes the age of the power reading.
 
 ### SMA PV preset
 
@@ -133,8 +145,8 @@ Disabling the battery connector disables automatic recognition. The explicit
 disabled; leave it off for an inverter without a battery to retain PV daily yield.
 
 Signed AC power is accepted and shown as **Inverter power**. The AC lifetime
-counter is still read for diagnostics but is not used to create a PV daily
-baseline in hybrid mode. No PV energy is derived or integrated from power.
+counter is still read for diagnostics. Hybrid mode skips the AC counter as a
+source for the PV daily baseline.
 The API and live dashboard return `hybrid: true`, `daily_available: false`
 and `total.daily: null`. A stale/missing power reading returns
 `total.actual: null`, rather than zero. The widget stays visible and shows
@@ -142,14 +154,22 @@ unavailable values. Self-use percentages are unavailable as well. When several
 PV sources are enabled, the total daily yield remains unavailable because a
 partial sum would omit this inverter's solar generation.
 
-Daily history stores unavailable solar yield as `-1`, matching its existing
-missing-value convention. The internal daily-Wh functions use `UINT32_MAX`
-for unavailable yield. ESP-NOW keeps the existing unsigned packet layout:
-`Esolar` is `UINT32_MAX` and `Psolar` is also `UINT32_MAX` in hybrid mode.
-Legacy panels hide the PV gauges; they cannot display signed inverter power
-as a separately labelled measurement. Battery packets remain unchanged.
-Displaying signed inverter power on those panels requires a panel firmware
-and protocol extension; it must not be sent as unsigned PV power.
+Daily history stores unavailable solar yield as `-1`. The internal daily-Wh
+functions use `UINT32_MAX` for unavailable yield.
+
+With both SolarEdge connectors enabled on the same endpoint, the dongle sends
+estimated watts and daily watt-hours in the ordinary ESP-NOW fields `Psolar`
+and `Esolar`. The NRG Monitor displays them in its existing PV gauges using
+the standard W and Wh labels. Both gauges are hidden until both estimates
+are available.
+The dongle adds signed battery power to inverter AC power, using the SolarEdge
+battery state to identify charging and discharging. It clamps negative results
+to zero and ignores positive remainders up to 25 W during discharge.
+The dongle integrates pairs of recent measurements within the local calendar
+day and saves the day total to NVS at most once every five minutes. Gaps and
+the time before the first valid pair contribute no energy. Conversion losses
+and differences in measurement timing affect the estimate. Use a five-second
+polling interval for both connectors.
 
 For ordinary PV connectors, daily production is the difference from the first lifetime reading on each
 local calendar day. This baseline is stored as one NVS record and restored

@@ -3,6 +3,26 @@
 
 // Build profile defaults only. Runtime hardware pinout lives in device_config[].
 
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+  #ifndef ULTRA
+    #define ULTRA
+  #endif
+  #undef ETH_P1EP
+  #undef NRG_DONGLE
+  #undef _P1P
+#elif defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32C3)
+  #undef ULTRA
+  #if defined(_P1P) || defined(ETHERNET) || defined(ETH_P1EP)
+    #undef NRG_DONGLE
+  #elif !defined(NRG_DONGLE)
+    #define NRG_DONGLE
+  #endif
+#endif
+
+#if (defined(ULTRA) || defined(ETH_P1EP)) && !defined(ETHERNET)
+  #define ETHERNET
+#endif
+
 #ifdef ULTRA
 
   #define PROFILE             "[ULTRA]"
@@ -11,7 +31,6 @@
   #define _DEFAULT_HOSTNAME   _HOSTNAME
   #define OTA_HW_ID           "p1u/"
 
-  #define ETHERNET
   #define VIRTUAL_P1
   #define NETSWITCH
   #define MB_RTU

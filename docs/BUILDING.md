@@ -107,7 +107,13 @@ Notes:
 
 ## 5) Profile selection
 
+In Arduino IDE or Arduino CLI, the ESP32-S3 target selects `ULTRA`.
+The ESP32 and ESP32-C3 targets default to `NRG_DONGLE`. Define
+`_P1P`, `ETHERNET` or `ETH_P1EP` to select the corresponding
+profile on those two targets.
+
 Do not hardcode hardware profile defines in `P1-Dongel-ESP32.ino` when using `build.sh`.
+Pass `-D_P1P` in the compiler flags when building the P1P profile with a local script.
 
 Use `build.sh` to compile all profiles by default:
 

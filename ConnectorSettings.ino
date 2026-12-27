@@ -13,6 +13,8 @@
   I("battery_idle_code", victronModbusConfig.idle, -32768, 32767) \
   I("battery_charging_code", victronModbusConfig.charging, -32768, 32767) \
   I("battery_discharging_code", victronModbusConfig.discharging, -32768, 32767) \
+  B("battery_state_from_power", victronModbusConfig.stateFromPower) \
+  I("battery_idle_threshold_w", victronModbusConfig.idleThresholdW, 0, 65535) \
   B("pv_modbus_enabled", pvModbusConfig.enabled) \
   B("pv_modbus_hybrid", pvModbusConfig.hybrid) \
   S("pv_modbus_ip", pvModbusConfig.ip) \

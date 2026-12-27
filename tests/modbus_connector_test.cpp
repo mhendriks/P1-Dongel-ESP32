@@ -97,6 +97,8 @@ int main() {
   tcp.reply(2);
   assert(connector.poll(true, output));
   assert(output[0] == -1200 && output[1] == 75 && output[2] == 2);
+  assert(std::string(battery.operatingState(-1200, 1)) == "Charging");
+  assert(std::string(battery.operatingState(-1200, 257)) == "Unknown");
   int requests = tcp.requests;
   assert(!connector.poll(true, output) && tcp.requests == requests);
   nowMs += 5000;
@@ -258,4 +260,28 @@ int main() {
   link.reply(0);
   assert(diagnosed.poll(true, output, &mask) && mask == 2);
 
+  // AlphaESS SMILE reports positive raw watts during discharge.
+  battery.stateFromPower = true;
+  const ConnectorField powerBasedFields[] = {{294, CONNECTOR_S16, -1, false}, battery.soc};
+  diagnosed.configure(battery, powerBasedFields, 2, false);
+  assert(!diagnosed.poll(true, output) && link.reg == 294);
+  link.reply(500);
+  assert(!diagnosed.poll(true, output) && link.reg == battery.soc.reg);
+  link.reply(75);
+  assert(diagnosed.poll(true, output) && output[0] == -500 && output[1] == 75);
+  assert(std::string(battery.operatingState(output[0], 257)) == "Discharging");
+  nowMs += 5000;
+  assert(!diagnosed.poll(true, output) && link.reg == 294);
+  link.reply(uint16_t(-500));
+  assert(!diagnosed.poll(true, output) && link.reg == battery.soc.reg);
+  link.reply(76);
+  assert(diagnosed.poll(true, output) && output[0] == 500 && output[1] == 76);
+  assert(std::string(battery.operatingState(output[0], 257)) == "Charging");
+  assert(std::string(battery.operatingState(10, 257)) == "Idle");
+  assert(std::string(battery.operatingState(-10, 257)) == "Idle");
+  assert(std::string(battery.operatingState(10.01, 257)) == "Charging");
+  assert(std::string(battery.operatingState(-10.01, 257)) == "Discharging");
+  battery.idleThresholdW = 0;
+  assert(std::string(battery.operatingState(0, 257)) == "Idle");
+  assert(std::string(battery.operatingState(-1, 257)) == "Discharging");
 }

@@ -631,6 +631,8 @@
   "dict_victron_accu_port": "TCP-poort",
   "dict_victron_accu_interval": "Meetinterval (seconden)",
   "dict_battery_idle_code": "Statuscode stilstand",
+  "dict_battery_state_from_power": "Bedrijfsstatus afleiden uit vermogen",
+  "dict_battery_idle_threshold_w": "Drempel voor stilstand (W)",
   "dict_battery_charging_code": "Statuscode laden",
   "dict_battery_discharging_code": "Statuscode ontladen",
   "dict_pv_modbus_enabled": "PV-connector inschakelen",

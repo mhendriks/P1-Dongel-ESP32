@@ -48,13 +48,13 @@ alle drie met **word swap aan**. De statuscodes zijn 7=rust, 3=laden, 4=ontladen
 
 ## Verwachte waarden
 
-| Scenario | Omvormervermogen | Accuvermogen | SOC | Accustatus |
-| --- | ---: | ---: | ---: | --- |
-| `pv` | 2500 W | 0 W | 60% | Rust |
-| `charging` | 1500 W | +1000 W | 65% | Laden |
-| `discharging` | 1200 W | -1200 W | 55% | Ontladen |
-| `night` | 0 W | 0 W | 50% | Rust |
-| `grid-charging` | -1000 W | +1000 W | 45% | Laden |
+| Scenario | Omvormervermogen | Accuvermogen | SOC | Accustatus | Geschat PV-vermogen |
+| --- | ---: | ---: | ---: | --- | ---: |
+| `pv` | 2500 W | 0 W | 60% | Rust | 2500 W |
+| `charging` | 1500 W | +1000 W | 65% | Laden | 2500 W |
+| `discharging` | 1200 W | -1200 W | 55% | Ontladen | 0 W |
+| `night` | 0 W | 0 W | 50% | Rust | 0 W |
+| `grid-charging` | -1000 W | +1000 W | 45% | Laden | 0 W |
 
 Het teken van de accu volgt de dongleconventie. Dit test onze gegevensketen;
 het bewijst niet de tekenconventie of het rendement van echte SolarEdge-hardware.
@@ -64,9 +64,10 @@ bij positief AC-vermogen, ook tijdens ontladen.
 
 Op het **webdashboard** verwachten we het getekende omvormervermogen en
 de accuwaarden uit de tabel. De PV-dagopbrengst is in hybridestand onbeschikbaar.
-Op de **NRG Monitor** verwachten we dezelfde accustatus, SOC en hetzelfde
-accuvermogen. De bestaande solarweergave blijft in hybridestand onbeschikbaar.
-De hybridestand trekt geen accuvermogen van het omvormervermogen af.
+Op de **NRG Monitor** verwachten we de accuwaarden en beide PV-schattingen in
+de bestaande PV-meters. Start met alleen `discharging` en zonder eerdere
+metingen voor deze dag. De dagteller moet op **0 Wh** blijven,
+ook terwijl de gesimuleerde AC-totaalteller stijgt.
 
 ## Vaste waarden aanpassen zonder herstart
 
@@ -109,9 +110,10 @@ Herstel na afloop beide connectors naar de echte omvormerinstellingen.
 
 ```sh
 python3 tests/test_solaredge_simulator.py
+python3 tests/test_hybrid_solar.py
 ```
 
-Deze testen echte lokale TCP-verbindingen, gelijktijdige PV- en accuclients,
-woordvolgorde, negatieve waarden, gefragmenteerde berichten, Modbus-fouten,
-live aanpassingen en de energieteller. Een fysieke dongle/monitor blijft nodig
-om de uiteindelijke ESP-NOW-overdracht en schermweergave te controleren.
+De protocoltest gebruikt lokale TCP-verbindingen en simuleert PV- en
+accuregisters. De firmwaretest speelt onder meer zes uur nachtelijke ontlading
+af en controleert het PV-vermogen en de PV-dagteller voor de monitor. Gebruik
+de fysieke dongle en monitor voor de ESP-NOW-overdracht en schermweergave.

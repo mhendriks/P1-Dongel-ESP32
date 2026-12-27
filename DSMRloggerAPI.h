@@ -780,7 +780,7 @@ struct AccuPwrSystems {
 
 AccuPwrSystems* dashboardAccu();
 bool fillDashAccuJson(JsonDocument& doc);
-void updateVictronAccu(float powerW, uint16_t chargeLevel, uint16_t state);
+void updateVictronAccu(double powerW, uint16_t chargeLevel, uint16_t state);
 void invalidateVictronAccu();
 void setupVictronModbus();
 void handleVictronModbus();
@@ -791,6 +791,12 @@ void handleModbusPv();
 void updateModbusPvPower(double powerW);
 void updateModbusPvEnergy(double totalWh);
 void invalidateModbusPv();
+bool hybridPvEstimateEnabled();
+void clearHybridPvSamples();
+void sampleHybridAcPower(double powerW);
+void sampleHybridBatteryPower(double powerW, uint16_t state);
+uint32_t hybridPvActualW();
+uint32_t hybridPvDailyWh();
 void writeConnectorSettings(JsonDocument& doc);
 void readConnectorSettings(const JsonDocument& doc);
 void fillConnectorSettingsJson(JsonDocument& doc);

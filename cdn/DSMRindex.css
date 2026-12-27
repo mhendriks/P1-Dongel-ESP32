@@ -1747,8 +1747,10 @@ select#languageSelector {background-color: unset; color: #fff; border: none;colo
 #Connectors .mapper-matrix th:first-child { width: 22%; }
 #Connectors .mapper-matrix th:last-child { width: 13%; }
 #Connectors .mapper-state-codes .settingDiv { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; border: 0; }
+#Connectors .mapper-state-codes .settingDiv[hidden],
+#Connectors .mapper-matrix tr[hidden] { display: none; }
 #Connectors .mapper-state-codes .settings-right { width: auto; }
-#Connectors .mapper-state-codes input { width: 75px; }
+#Connectors .mapper-state-codes input[type="number"] { width: 75px; }
 #Connectors .connector-actions { display: flex; justify-content: center; gap: 12px; }
 #Connectors .connector-actions button { padding: 10px 24px; cursor: pointer; }
 #Connectors button, #Connectors input, #Connectors select { scroll-margin-top: 70px; }

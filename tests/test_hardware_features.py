@@ -8,6 +8,41 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class HardwareFeaturesTest(unittest.TestCase):
+    def test_board_profile_selection(self):
+        source = """
+#define _VERSION_MAJOR 5
+#include "profile.h"
+"""
+        c3_and_esp32_cases = [
+            ([], "NRGD", "nrgd", ["NRG_DONGLE", "MB_RTU"]),
+            (["_P1P"], "P1P", "p1p", []),
+            (["ETHERNET"], "ETH", "p1e", ["ETHERNET"]),
+            (["ETH_P1EP"], "P1EP", "p1ep", ["ETHERNET", "VIRTUAL_P1"]),
+        ]
+        cases = [
+            (target, *case)
+            for target in ["ESP32", "ESP32C3"]
+            for case in c3_and_esp32_cases
+        ]
+        cases += [
+            ("ESP32S3", overrides, "ULTRA", "p1u",
+             ["ULTRA", "ETHERNET", "VIRTUAL_P1", "MB_RTU"])
+            for overrides in [[], ["_P1P"], ["ETHERNET"], ["ETH_P1EP"], ["NRG_DONGLE"]]
+        ]
+        for target, overrides, profile, ota, features in cases:
+            with self.subTest(target=target, overrides=overrides):
+                result = subprocess.run(
+                    ["c++", "-x", "c++", "-E", "-dM", "-I", str(ROOT),
+                     f"-DCONFIG_IDF_TARGET_{target}=1", *[f"-D{flag}" for flag in overrides], "-"],
+                    input=source, text=True, capture_output=True, check=True,
+                )
+                macros = {line.strip() for line in result.stdout.splitlines()}
+                self.assertIn(f'#define PROFILE "[{profile}]"', macros)
+                self.assertIn(f'#define OTA_HW_ID "{ota}/"', macros)
+                macro_names = {line.split()[1] for line in macros}
+                for flag in ["ULTRA", "NRG_DONGLE", "ETHERNET", "VIRTUAL_P1", "MB_RTU"]:
+                    self.assertEqual(flag in macro_names, flag in features, flag)
+
     def test_firmware_capabilities(self):
         helper = (ROOT / 'Helper.ino').read_text()
         config = (ROOT / 'Config.h').read_text()

@@ -14,13 +14,11 @@ AccuPwrSystems* dashboardAccu() {
   return nullptr;
 }
 
-void updateVictronAccu(float powerW, uint16_t chargeLevel, uint16_t state) {
+void updateVictronAccu(double powerW, uint16_t chargeLevel, uint16_t state) {
+  sampleHybridBatteryPower(powerW, state);
   VictronAccu.currentPower = powerW / 1000.0f;
   VictronAccu.chargeLevel = (uint8_t)constrain((int)chargeLevel, 0, 100);
-  if (state == uint16_t(victronModbusConfig.charging)) VictronAccu.status = "Charging";
-  else if (state == uint16_t(victronModbusConfig.discharging)) VictronAccu.status = "Discharging";
-  else if (state == uint16_t(victronModbusConfig.idle)) VictronAccu.status = "Idle";
-  else VictronAccu.status = "Unknown";
+  VictronAccu.status = victronModbusConfig.operatingState(powerW, state);
   VictronAccu.Available = true;
   victronAccuLastUpdate = millis();
   apiWsMarkLiveDirty();

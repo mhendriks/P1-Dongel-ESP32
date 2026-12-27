@@ -22,18 +22,19 @@ static ModbusConnectorClient pvModbusClient;
 
 void victronModbusConfigChanged() {
   const ConnectorField fields[] = {victronModbusConfig.power, victronModbusConfig.soc, victronModbusConfig.state};
-  batteryModbusClient.configure(victronModbusConfig, fields, 3, false);
+  batteryModbusClient.configure(victronModbusConfig, fields, victronModbusConfig.stateFromPower ? 2 : 3, false);
   invalidateVictronAccu();
+  clearHybridPvSamples();
 }
 void setupVictronModbus() { victronModbusConfigChanged(); }
 void handleVictronModbus() {
-  double values[3];
+  double values[3] = {};
   if (batteryModbusClient.poll(netw_state == NW_ETH || netw_state == NW_WIFI, values)) {
     // Allow readings up to 101%, including float scale error at both boundaries.
     constexpr double socScaleTolerance = 101.0 * FLT_EPSILON;
     const bool validSoc = values[1] >= 0 && values[1] <= 101.0 + socScaleTolerance;
     if (fabs(values[0]) <= 1e9 && validSoc &&
-        values[2] >= -32768 && values[2] <= 65535) {
+        (victronModbusConfig.stateFromPower || (values[2] >= -32768 && values[2] <= 65535))) {
       const double soc = values[1] >= 100.0 - socScaleTolerance ? 100.0 : values[1];
       updateVictronAccu(values[0], uint16_t(soc), uint16_t(int32_t(values[2])));
       batteryModbusClient.sampleAccepted();

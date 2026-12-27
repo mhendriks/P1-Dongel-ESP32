@@ -4114,7 +4114,8 @@ function connectorPreset(kind, id) {
       battery_power_register: 57716, battery_power_type: 4, battery_power_scale: 1, battery_power_swap: true,
       battery_soc_register: 57732, battery_soc_type: 4, battery_soc_scale: 1, battery_soc_swap: true,
       battery_state_register: 57734, battery_state_type: 2, battery_state_scale: 1, battery_state_swap: true,
-      battery_idle_code: 7, battery_charging_code: 3, battery_discharging_code: 4
+      battery_idle_code: 7, battery_charging_code: 3, battery_discharging_code: 4,
+      battery_state_from_power: false
     }
   };
   if (kind === "battery") return {
@@ -4124,7 +4125,8 @@ function connectorPreset(kind, id) {
       battery_power_register: 842, battery_power_type: 1, battery_power_scale: 1, battery_power_swap: false,
       battery_soc_register: 843, battery_soc_type: 0, battery_soc_scale: 1, battery_soc_swap: false,
       battery_state_register: 844, battery_state_type: 0, battery_state_scale: 1, battery_state_swap: false,
-      battery_idle_code: 0, battery_charging_code: 1, battery_discharging_code: 2
+      battery_idle_code: 0, battery_charging_code: 1, battery_discharging_code: 2,
+      battery_state_from_power: false
     }
   };
   if (kind === "pv" && id === "sma-pv") return {
@@ -4162,10 +4164,32 @@ function connectorPresetFieldMatches(input, value) {
 function updateConnectorPresetSelection(kind) {
   const select = document.getElementById(`connector_${kind}_preset`);
   if (!select) return;
-  const preset = connectorPresets(kind).find(candidate => Object.entries(candidate.values).every(([key, value]) =>
-    connectorPresetFieldMatches(document.getElementById(`setFld_${key}`), value)));
+  const preset = connectorPresets(kind).find(candidate =>
+    Object.entries(candidate.values).every(([key, value]) => {
+      const input = document.getElementById(`setFld_${key}`);
+      // Older firmware only supports a state register.
+      if (!input && key === "battery_state_from_power") return !value;
+      return connectorPresetFieldMatches(input, value);
+    }));
   select.value = preset ? preset.id : "custom";
   document.getElementById(`connector_${kind}_apply_preset`).disabled = !preset;
+}
+
+function updateBatteryStateFields() {
+  const fromPower = Boolean(document.getElementById("setFld_battery_state_from_power")?.checked);
+  const stateMapping = document.getElementById("settingR_battery_state_register")?.closest("tr");
+  if (stateMapping) stateMapping.hidden = fromPower;
+  for (const suffix of ["register", "type", "scale", "swap"]) {
+    const input = document.getElementById(`setFld_battery_state_${suffix}`);
+    if (input) input.disabled = fromPower;
+  }
+  for (const key of ["battery_idle_code", "battery_charging_code", "battery_discharging_code", "battery_idle_threshold_w"]) {
+    const hidden = key === "battery_idle_threshold_w" ? !fromPower : fromPower;
+    const row = document.getElementById(`settingR_${key}`);
+    const input = document.getElementById(`setFld_${key}`);
+    if (row) row.hidden = hidden;
+    if (input) input.disabled = hidden;
+  }
 }
 
 function applyConnectorPreset(kind) {
@@ -4181,12 +4205,14 @@ function applyConnectorPreset(kind) {
     else input.value = String(value);
     markDirty(input);
   }
+  if (kind === "battery") updateBatteryStateFields();
   updateConnectorPresetSelection(kind);
   const status = document.getElementById("connector_save_status");
   if (status) status.textContent = t("connector-preset-applied");
 }
 
 function initConnectorPresets() {
+  updateBatteryStateFields();
   ["battery", "pv"].forEach(kind => {
     const select = document.getElementById(`connector_${kind}_preset`);
     const button = document.getElementById(`connector_${kind}_apply_preset`);
@@ -4203,6 +4229,7 @@ function initConnectorPresets() {
     root.dataset.presetBound = "1";
     const onEdit = event => {
       const key = event.target.id?.replace(/^setFld_/, "");
+      if (key === "battery_state_from_power") updateBatteryStateFields();
       ["battery", "pv"].forEach(kind => {
         if (Object.hasOwn(connectorPreset(kind).values, key)) updateConnectorPresetSelection(kind);
       });
@@ -4275,7 +4302,8 @@ function initConnectorUI() {
     {key: "battery_power", label: "connector-active-power"},
     {key: "battery_soc", label: "connector-state-of-charge"},
     {key: "battery_state", label: "connector-operating-state"}
-  ], ["battery_idle_code", "battery_charging_code", "battery_discharging_code"]);
+  ], ["battery_state_from_power", "battery_idle_threshold_w",
+      "battery_idle_code", "battery_charging_code", "battery_discharging_code"]);
   buildConnectorMapper("connector_pv_mapping", [
     {key: "pv_power", label: "connector-active-power"},
     {key: "pv_energy", label: "connector-lifetime-energy"}
@@ -4310,7 +4338,8 @@ function undoConnectorSettings() {
 async function saveConnectorSettings() {
   const status = document.getElementById("connector_save_status");
   const button = document.getElementById("connector_save");
-  const controls = Array.from(document.querySelectorAll('#Connectors [id^="setFld_"]'));
+  const controls = Array.from(document.querySelectorAll('#Connectors [id^="setFld_"]'))
+    .filter(input => !input.disabled);
   if (controls.some(input => !input.reportValidity())) return;
   for (const form of document.querySelectorAll("[data-solar-source]")) {
     if (!form.classList.contains("is-dirty")) continue;

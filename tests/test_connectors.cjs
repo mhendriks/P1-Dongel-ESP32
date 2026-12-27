@@ -69,6 +69,10 @@ assert.equal(context.connectorSettingPane('mb_map'),null);
   await context.saveConnectorSettings();
   assert.equal(requests.length,0,'restoring saved preset values needs no write');
   assert.equal(rowIsDirty,false,'a successful empty save must clear dirty state');
+  inputs.push({id:'setFld_battery_idle_code',type:'number',value:'',disabled:true,
+    reportValidity:()=>{throw new Error('Inactive status codes must not be validated');}});
+  await context.saveConnectorSettings();
+  assert.equal(requests.length,0,'inactive status codes must not be sent');
   console.log('Connector routing, sequential saving, validation and failure handling passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
@@ -169,7 +173,33 @@ assert.equal(context.connectorSettingPane('mb_map'),null);
     const input = makeControl(String(value)); input.checked = value === true;
     nodes.set(`setFld_${key}`,input);
   }
+  const stateMappingRow = {};
+  nodes.set('settingR_battery_state_register',{closest:selector => {
+    assert.equal(selector,'tr');
+    return stateMappingRow;
+  }});
+  const statusCodes = ['battery_idle_code','battery_charging_code','battery_discharging_code'];
+  for (const key of [...statusCodes,'battery_idle_threshold_w']) nodes.set(`settingR_${key}`,{});
+  nodes.set('setFld_battery_idle_threshold_w',makeControl('10'));
+  const assertStateFields = fromPower => {
+    assert.equal(stateMappingRow.hidden,fromPower);
+    for (const suffix of ['register','type','scale','swap']) {
+      assert.equal(nodes.get(`setFld_battery_state_${suffix}`).disabled,fromPower);
+    }
+    for (const key of statusCodes) {
+      assert.equal(nodes.get(`settingR_${key}`).hidden,fromPower);
+      assert.equal(nodes.get(`setFld_${key}`).disabled,fromPower);
+    }
+    assert.equal(nodes.get('settingR_battery_idle_threshold_w').hidden,!fromPower);
+    assert.equal(nodes.get('setFld_battery_idle_threshold_w').disabled,!fromPower);
+  };
+  const stateSource = nodes.get('setFld_battery_state_from_power');
+  stateSource.checked = true;
   presetContext.initConnectorPresets();
+  assertStateFields(true); // Saved power mode on load or settings refresh.
+  stateSource.checked = false;
+  rootEvents.change({target:stateSource});
+  assertStateFields(false);
   assert.equal(dirty.size,0,'opening the page must not apply defaults');
   for (const [kind, presetId] of [['battery','victron-gx'], ['battery','solaredge-battery'], ['pv','solaredge-sunspec'], ['pv','sma-pv']]) {
     const preset = presetContext.connectorPreset(kind, presetId);
@@ -201,6 +231,23 @@ assert.equal(context.connectorSettingPane('mb_map'),null);
     button.events.click();
     presetContext.initConnectorPresets();
     assert.equal(select.value,preset.id);
+    if (kind === 'battery') {
+      const savedStatusCodes = statusCodes.map(key=>nodes.get(`setFld_${key}`).value);
+      stateSource.checked = true;
+      rootEvents.change({target:stateSource});
+      assert.equal(select.value,'custom');
+      assertStateFields(true);
+      assert.deepEqual(statusCodes.map(key=>nodes.get(`setFld_${key}`).value),savedStatusCodes);
+      select.value = preset.id;
+      button.events.click();
+      assert.equal(stateSource.checked,false);
+      assertStateFields(false);
+      nodes.delete(stateSource.id);
+      presetContext.initConnectorPresets();
+      assertStateFields(false);
+      assert.equal(select.value,preset.id,'older firmware should still recognize battery presets');
+      nodes.set(stateSource.id,stateSource);
+    }
     input.value='123';
     rootEvents.input({target:input});
   }

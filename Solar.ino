@@ -43,12 +43,14 @@ static uint32_t pvEnergySourceHash() {
 }
 
 void invalidateModbusPv() {
+  clearHybridPvSamples();
   modbusPvValid = modbusPvEnergyValid = false;
   modbusPvPower = modbusPvDaily = 0;
   apiWsMarkLiveDirty();
 }
 
 void updateModbusPvPower(double powerW) {
+  sampleHybridAcPower(powerW);
   modbusPvPower = int32_t(powerW);
   modbusPvLastUpdate = millis();
   modbusPvValid = true;
@@ -103,11 +105,26 @@ static uint32_t modbusPvWp() { return pvModbusConfig.enabled ? pvModbusConfig.wp
 static bool anySolarAvailable() { return Enphase.Available || Omniksol.Available ||
     pvModbusConfig.enabled; }
 
-static uint32_t solarPanelActualW() {
-  // Legacy panels cannot label signed hybrid AC power separately from PV.
+static void solarPanelReadings(uint32_t& actualW, uint32_t& dailyWh) {
+  if (hybridPvEstimateEnabled()) {
+    actualW = hybridPvActualW();
+    dailyWh = hybridPvDailyWh();
+    // The existing panel uses Psolar to show or hide both PV gauges.
+    if (actualW == UINT32_MAX || dailyWh == UINT32_MAX) {
+      actualW = dailyWh = UINT32_MAX;
+      return;
+    }
+    actualW += Enphase.Actual + Omniksol.Actual;
+    dailyWh += enphaseDailyAt(now()) + Omniksol.Daily;
+    return;
+  }
+  dailyWh = totalSolarDailyWh();
   if (!anySolarAvailable() || (pvModbusConfig.enabled &&
-      (modbusPvHybrid() || !modbusPvAvailable() || modbusPvActualW() < 0))) return UINT32_MAX;
-  return Enphase.Actual + modbusPvActualW() + Omniksol.Actual;
+      (modbusPvHybrid() || !modbusPvAvailable() || modbusPvActualW() < 0))) {
+    actualW = UINT32_MAX;
+    return;
+  }
+  actualW = Enphase.Actual + modbusPvActualW() + Omniksol.Actual;
 }
 
 static uint16_t LastSolarFetchDurationMs = 0;
