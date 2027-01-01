@@ -658,5 +658,5 @@
   "dict_pv_modbus_hybrid": "Onduleur hybride (PV et batterie ; production PV journalière indisponible)",
   "dsh-inverter-power": "Puissance onduleur",
   "solar-unavailable": "Indisponible",
-  "connector-pv-hybrid-help": "La puissance AC d’un onduleur hybride inclut la batterie. La production PV journalière est indisponible dans ce mode. Les registres de batterie SolarEdge sur le même appareil sont reconnus automatiquement."
+  "connector-pv-hybrid-help": "Pour les onduleurs hybrides SolarEdge, le tableau de bord et le NRG Monitor affichent les mêmes estimations de puissance PV et de production journalière. Activez les deux connecteurs SolarEdge sur le même onduleur. Le dongle détecte automatiquement cette configuration."
 }

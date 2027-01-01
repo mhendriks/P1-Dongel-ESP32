@@ -673,5 +673,5 @@
   "dict_pv_modbus_hybrid": "Hybridväxelriktare (solceller och batteri; ingen daglig solelproduktion)",
   "dsh-inverter-power": "Växelriktareffekt",
   "solar-unavailable": "Ej tillgängligt",
-  "connector-pv-hybrid-help": "Hybridväxelriktarens AC-effekt omfattar även batteriet. Daglig solelproduktion är inte tillgänglig i detta läge. SolarEdge-batteriregister på samma enhet identifieras automatiskt."
+  "connector-pv-hybrid-help": "För SolarEdge-hybridväxelriktare visar instrumentpanelen och NRG Monitor samma uppskattade soleffekt och dagsproduktion. Aktivera båda SolarEdge-anslutningarna på samma växelriktare. Dongeln identifierar konfigurationen automatiskt."
 }

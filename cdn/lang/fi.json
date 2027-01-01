@@ -658,5 +658,5 @@
   "dict_pv_modbus_hybrid": "Hybridi-invertteri (aurinkopaneelit ja akku; ei päivän aurinkotuottoa)",
   "dsh-inverter-power": "Invertterin teho",
   "solar-unavailable": "Ei saatavilla",
-  "connector-pv-hybrid-help": "Hybridi-invertterin AC-teho sisältää myös akun tehon. Päivän aurinkotuotto ei ole käytettävissä tässä tilassa. Saman laitteen SolarEdge-akkurekisterit tunnistetaan automaattisesti."
+  "connector-pv-hybrid-help": "SolarEdge-hybridivaihtosuuntaajan arvioitu aurinkosähköteho ja päivätuotto näkyvät samoina kojelaudassa ja NRG Monitorissa. Ota molemmat SolarEdge-liitännät käyttöön samalle vaihtosuuntaajalle. Dongle tunnistaa tämän kokoonpanon automaattisesti."
 }

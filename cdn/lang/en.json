@@ -847,5 +847,5 @@
   "dict_pv_modbus_hybrid": "Hybrid inverter (PV and battery; no PV daily yield)",
   "dsh-inverter-power": "Inverter power",
   "solar-unavailable": "Unavailable",
-  "connector-pv-hybrid-help": "Hybrid inverter AC power includes the battery. PV daily yield is unavailable in this mode. SolarEdge battery registers on the same device are recognized automatically."
+  "connector-pv-hybrid-help": "For SolarEdge hybrid inverters, the dashboard and NRG Monitor show the same estimated PV power and daily yield. Enable both SolarEdge connectors on the same inverter. The dongle detects this setup automatically."
 }

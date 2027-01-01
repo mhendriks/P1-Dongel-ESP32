@@ -843,5 +843,5 @@
   "dict_pv_modbus_hybrid": "Hybride omvormer (PV en accu; geen PV-dagopbrengst)",
   "dsh-inverter-power": "Omvormer",
   "solar-unavailable": "Niet beschikbaar",
-  "connector-pv-hybrid-help": "Bij een hybride omvormer omvat het AC-vermogen ook de accu. De PV-dagopbrengst is dan niet beschikbaar. SolarEdge-accuregisters op hetzelfde apparaat worden automatisch herkend."
+  "connector-pv-hybrid-help": "Bij een hybride SolarEdge tonen het dashboard en de NRG Monitor hetzelfde geschatte PV-vermogen en dezelfde geschatte dagopbrengst. Schakel beide SolarEdge-connectoren in op dezelfde omvormer. De dongle herkent die combinatie automatisch."
 }

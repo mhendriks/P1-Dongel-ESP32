@@ -94,6 +94,10 @@ int day(time_t = 0) { return localDay; }
 time_t now() { return 1795600000; }
 time_t epoch(const char*, size_t, bool) { return now(); }
 void apiWsMarkLiveDirty() {}
+using portMUX_TYPE = int;
+constexpr int portMUX_INITIALIZER_UNLOCKED = 0;
+void portENTER_CRITICAL(portMUX_TYPE*) {}
+void portEXIT_CRITICAL(portMUX_TYPE*) {}
 struct Preferences {
  static inline std::string savedEstimate;
  bool begin(const char*, bool) { return true; }
@@ -117,7 +121,8 @@ uint32_t totalSolarDailyWh();
         code += (ROOT / 'SolarEstimate.ino').read_text()
         code += solar[:solar.index('static uint16_t LastSolarFetchDurationMs')]
         for signature in ('uint32_t totalSolarDailyWh(', 'uint32_t totalSolarDailyWhForTimestamp(',
-                          'uint32_t totalSolarInstalledWp(', 'ApiResponse solarApiResponse(',
+                          'uint32_t totalSolarInstalledWp(', 'static void fillSolarReadings(',
+                          'ApiResponse solarApiResponse(',
                           'bool fillDashSolarJson('):
             code += function(solar, signature)
         code += r'''
@@ -193,13 +198,37 @@ int main() {
  pvModbusClient.updated = 2; handleModbusPv();
  assert(writes == 0 && !solarDailyAvailable());
  JsonDocument api, dash;
+ auto compareEstimatedOutputs = [&]() {
+   readPanelPacket();
+   api.clear();
+   dash.clear();
+   assert(!deserializeJson(api, solarApiResponse().body));
+   assert(fillDashSolarJson(dash));
+   for (JsonObjectConst solar : {api.as<JsonObjectConst>(), dash["solar"].as<JsonObjectConst>()}) {
+     assert(solar["active"] == true && solar["hybrid"] == true && solar["estimated"] == true);
+     assert(solar["daily_available"] == (panelWh != UINT32_MAX));
+     if (panelW == UINT32_MAX) assert(solar["total"]["actual"].isNull());
+     else assert(solar["total"]["actual"] == panelW);
+     if (panelWh == UINT32_MAX) assert(solar["total"]["daily"].isNull());
+     else assert(solar["total"]["daily"] == panelWh);
+   }
+ };
+ compareEstimatedOutputs();
+ // Unsupported hybrid mappings retain the signed inverter-power fallback.
+ pvModbusConfig.hybrid = true;
+ victronModbusConfig.enabled = false;
+ api.clear();
+ dash.clear();
  assert(!deserializeJson(api, solarApiResponse().body));
  assert(api["active"] == true && api["hybrid"] == true);
+ assert(api["estimated"] == false);
  assert(api["total"]["actual"] == -1246 && api["total"]["daily"].isNull());
  assert(api["daily_available"] == false);
  assert(fillDashSolarJson(dash));
  assert(dash["solar"]["total"]["actual"] == -1246);
  assert(dash["solar"]["total"]["daily"].isNull());
+ pvModbusConfig.hybrid = false;
+ victronModbusConfig.enabled = true;
  // Energy updates must never refresh stale power.
  clockMs += 21000;
  pvModbusClient.updated = 2; handleModbusPv();
@@ -227,7 +256,7 @@ int main() {
  pvModbusClient.energy = 100500; pvModbusClient.updated = 2; handleModbusPv();
  assert(totalSolarDailyWh() == 500);
  api.clear(); deserializeJson(api, solarApiResponse().body);
- assert(api["hybrid"] == false && api["daily_available"] == true);
+ assert(api["hybrid"] == false && api["estimated"] == false && api["daily_available"] == true);
  assert(api["total"]["daily"] == 500);
  dash.clear(); assert(fillDashSolarJson(dash));
  assert(dash["solar"]["daily_available"] == true);
@@ -271,6 +300,7 @@ int main() {
    readPanelPacket();
    assert(panelW == 0 && panelWh == 0);
  }
+ compareEstimatedOutputs();
  // A polarity reversal in the raw battery register still follows SolarEdge status.
  replay(1200, 1250, 4);
  readPanelPacket();
@@ -278,23 +308,30 @@ int main() {
  replay(-1000, 1000, 3); // Grid charging after dark.
  readPanelPacket();
  assert(panelW == 0 && panelWh == 0);
- assert(totalSolarDailyWh() == UINT32_MAX); // Existing hybrid web/history behavior.
+ assert(totalSolarDailyWh() == UINT32_MAX); // Hybrid history still uses the measured-yield path.
 
  ++localDay;
  replay(1500, 1000, 3);
- readPanelPacket();
+ compareEstimatedOutputs();
  assert(panelW == 2500 && panelWh == 0);
  for (int i = 0; i < 720; ++i) replay(1500, 1000, 3);
- readPanelPacket();
+ compareEstimatedOutputs();
  assert(panelW == 2500 && panelWh == 2500);
+ Omniksol.Available = true;
+ Omniksol.Actual = 71;
+ Omniksol.Daily = 42;
+ compareEstimatedOutputs();
+ assert(panelW == 2571 && panelWh == 2542);
+ Omniksol.Available = false;
+ Omniksol.Actual = Omniksol.Daily = 0;
  const uint64_t energyBeforeGap = hybridPvDay.twiceWattMilliseconds;
  clockMs += 30000;
  pvModbusClient.updated = 1; handleModbusPv(); // An AC update alone is insufficient.
- readPanelPacket();
+ compareEstimatedOutputs();
  assert(panelW == UINT32_MAX && panelWh == UINT32_MAX);
  replay(1500, 1000, 3);
  assert(hybridPvDay.twiceWattMilliseconds == energyBeforeGap);
- readPanelPacket();
+ compareEstimatedOutputs();
  assert(panelW == 2500 && panelWh == 2500);
 
  // Restore the latest checkpoint without filling the off-time or carrying it past midnight.
@@ -304,10 +341,10 @@ int main() {
  readPanelPacket();
  assert(panelW == 2500 && panelWh == 2500);
  ++localDay;
- readPanelPacket();
+ compareEstimatedOutputs();
  assert(panelW == UINT32_MAX && panelWh == UINT32_MAX);
  replay(1200, -1200, 4);
- readPanelPacket();
+ compareEstimatedOutputs();
  assert(panelW == 0 && panelWh == 0);
 }
 '''

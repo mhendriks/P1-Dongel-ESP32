@@ -673,5 +673,5 @@
   "dict_pv_modbus_hybrid": "Hybrid-Wechselrichter (PV und Batterie; kein PV-Tagesertrag)",
   "dsh-inverter-power": "Wechselrichterleistung",
   "solar-unavailable": "Nicht verfügbar",
-  "connector-pv-hybrid-help": "Die AC-Leistung eines Hybrid-Wechselrichters umfasst auch die Batterie. Der PV-Tagesertrag ist in diesem Modus nicht verfügbar. SolarEdge-Batterieregister am selben Gerät werden automatisch erkannt."
+  "connector-pv-hybrid-help": "Bei SolarEdge-Hybridwechselrichtern zeigen das Dashboard und der NRG Monitor dieselbe geschätzte PV-Leistung und denselben geschätzten Tagesertrag. Aktivieren Sie beide SolarEdge-Konnektoren am selben Wechselrichter. Der Dongle erkennt diese Konfiguration automatisch."
 }

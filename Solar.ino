@@ -107,13 +107,8 @@ static bool anySolarAvailable() { return Enphase.Available || Omniksol.Available
 
 static void solarPanelReadings(uint32_t& actualW, uint32_t& dailyWh) {
   if (hybridPvEstimateEnabled()) {
-    actualW = hybridPvActualW();
-    dailyWh = hybridPvDailyWh();
-    // The existing panel uses Psolar to show or hide both PV gauges.
-    if (actualW == UINT32_MAX || dailyWh == UINT32_MAX) {
-      actualW = dailyWh = UINT32_MAX;
-      return;
-    }
+    readHybridPvEstimate(actualW, dailyWh);
+    if (actualW == UINT32_MAX) return;
     actualW += Enphase.Actual + Omniksol.Actual;
     dailyWh += enphaseDailyAt(now()) + Omniksol.Daily;
     return;
@@ -393,24 +388,38 @@ uint32_t totalSolarInstalledWp() {
       (Omniksol.Available ? Omniksol.Wp : 0);
 }
 
-ApiResponse solarApiResponse() {
-  bool any = anySolarAvailable();
-  if (!any) return {200, "application/json", "{\"active\":false}"};
+static void fillSolarReadings(JsonObject solar) {
+  const bool estimated = hybridPvEstimateEnabled();
+  solar["active"] = true;
+  solar["hybrid"] = pvModbusConfig.enabled && modbusPvHybrid();
+  solar["estimated"] = estimated;
+  solar["Wp"] = totalSolarInstalledWp();
+  JsonObject total = solar["total"].to<JsonObject>();
 
-  uint32_t totalDaily  = totalSolarDailyWh();
-  int64_t totalActual = int64_t(Enphase.Actual) + modbusPvActualW() + Omniksol.Actual;
-  uint32_t totalWp     = totalSolarInstalledWp();
+  if (estimated) {
+    uint32_t actualW, dailyWh;
+    solarPanelReadings(actualW, dailyWh);
+    if (actualW != UINT32_MAX) total["actual"] = actualW;
+    else total["actual"] = nullptr;
+    if (dailyWh != UINT32_MAX) total["daily"] = dailyWh;
+    else total["daily"] = nullptr;
+    solar["daily_available"] = dailyWh != UINT32_MAX;
+    return;
+  }
 
-  JsonDocument doc;
-  doc["active"] = true;
-  JsonObject total = doc["total"].to<JsonObject>();
-  if (solarDailyAvailable()) total["daily"] = totalDaily;
+  const bool dailyAvailable = solarDailyAvailable();
+  if (dailyAvailable) total["daily"] = totalSolarDailyWh();
   else total["daily"] = nullptr;
-  if (!pvModbusConfig.enabled || modbusPvAvailable()) total["actual"] = totalActual;
+  if (!pvModbusConfig.enabled || modbusPvAvailable())
+    total["actual"] = int64_t(Enphase.Actual) + modbusPvActualW() + Omniksol.Actual;
   else total["actual"] = nullptr;
-  doc["daily_available"] = solarDailyAvailable();
-  doc["hybrid"] = pvModbusConfig.enabled && modbusPvHybrid();
-  doc["Wp"] = totalWp;
+  solar["daily_available"] = dailyAvailable;
+}
+
+ApiResponse solarApiResponse() {
+  if (!anySolarAvailable()) return {200, "application/json", "{\"active\":false}"};
+  JsonDocument doc;
+  fillSolarReadings(doc.to<JsonObject>());
   JsonObject perc = doc["perc"].to<JsonObject>();
   perc["seue"] = 0;
   perc["scr"] = 0;
@@ -427,20 +436,7 @@ ApiResponse solarApiResponse() {
 }
 
 bool fillDashSolarJson(JsonDocument& doc) {
-  bool any = anySolarAvailable();
-  if (!any) return false;
-
-  JsonObject solar = doc["solar"].to<JsonObject>();
-  solar["active"] = true;
-  JsonObject total = solar["total"].to<JsonObject>();
-  if (solarDailyAvailable()) total["daily"] = totalSolarDailyWh();
-  else total["daily"] = nullptr;
-  if (!pvModbusConfig.enabled || modbusPvAvailable())
-    total["actual"] = int64_t(Enphase.Actual) + modbusPvActualW() + Omniksol.Actual;
-  else total["actual"] = nullptr;
-  solar["daily_available"] = solarDailyAvailable();
-  solar["hybrid"] = pvModbusConfig.enabled && modbusPvHybrid();
-  solar["Wp"] = totalSolarInstalledWp();
-
+  if (!anySolarAvailable()) return false;
+  fillSolarReadings(doc["solar"].to<JsonObject>());
   return true;
 }

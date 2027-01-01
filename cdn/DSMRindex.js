@@ -119,7 +119,7 @@ function refreshSolarSelfUse() {
   const json = objDAL.getSolar();
   const dailyProduction = Number(json?.total?.daily) || 0;
 
-  if (!dailyProduction) {
+  if (json?.hybrid || !dailyProduction) {
     document.getElementById('scr').innerHTML = "-";
     document.getElementById('seue').innerHTML = "-";
     return;
@@ -917,10 +917,6 @@ function SetOnSettings(json) {
 		  ['lastDaysTable', [1]],
 		]);
 		
-		setDashboardWidgetAvailable("l1", false);
-		setDashboardWidgetAvailable("l3", false);
-		setDashboardWidgetAvailable("l8", true);
-
 		document.querySelectorAll('.mbus-name').forEach(e => e.innerHTML = "Warmte<br>(GJ)");
 		document.querySelectorAll('.mbus-unit').forEach(e => e.innerHTML = "(GJ)");
 	}
@@ -959,19 +955,15 @@ function UpdateSolar(){
 		console.log("json.total.daily: "+ json.total.daily);
 		console.log("json.total.actual: "+ json.total.actual);
 		console.log("json.Wp: "+ json.Wp);
-		const actual = json.total.actual;
+		const hasPvProduction = !json.hybrid || json.estimated === true;
+		const actual = hasPvProduction ? json.total.actual : null;
 		const gaugePower = Math.min(Math.max(0, Number(actual) || 0), json.Wp);
 		trend_solar.data.datasets[0].data=[gaugePower,Math.max(0,json.Wp-gaugePower)];
 		trend_solar.options.title.text = actual == null ? t("solar-unavailable")
 			: Number(actual).toLocaleString('nl-NL', {minimumFractionDigits: 0, maximumFractionDigits: 0} )+" W";
-		const title = document.getElementById('dash_solar_title');
-		if (title) {
-			title.dataset.i18nKey = json.hybrid ? "dsh-inverter-power" : "dsh-solar-production";
-			title.textContent = t(title.dataset.i18nKey);
-		}
 		trend_solar.update();
 		const daily = document.getElementById('dash_solar_p');
-		const dailyUnavailable = json.total.daily == null || json.daily_available === false;
+		const dailyUnavailable = !hasPvProduction || json.total.daily == null || json.daily_available === false;
 		daily.textContent = dailyUnavailable ? t("solar-unavailable") : formatValue(json.total.daily/1000.0);
 		daily.classList.toggle("solar-unavailable", dailyUnavailable);
 		refreshSolarSelfUse();
@@ -1156,8 +1148,10 @@ function refreshDashboard(json){
 		document.getElementById("w8api").style.display = "none"; //hide wait message
 		document.getElementById("inner-dash").style.display = "flex"; //unhide dashboard
 		resetDashboardWidgetAvailability();
-		setDashboardWidgetAvailable("l1", true);
-		setDashboardWidgetAvailable("l3", true);
+		const isWarmteLink = Dongle_Config === "p1-q";
+		setDashboardWidgetAvailable("l1", !isWarmteLink);
+		setDashboardWidgetAvailable("l3", !isWarmteLink);
+		setDashboardWidgetAvailable("l8", isWarmteLink);
 		if (Injection) {		
 			setDashboardWidgetAvailable("l5", true);
 			setDashboardWidgetAvailable("l6", true);

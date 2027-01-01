@@ -144,24 +144,18 @@ Disabling the battery connector disables automatic recognition. The explicit
 **Hybrid inverter** setting remains effective even with the battery connector
 disabled; leave it off for an inverter without a battery to retain PV daily yield.
 
-Signed AC power is accepted and shown as **Inverter power**. The AC lifetime
-counter is still read for diagnostics. Hybrid mode skips the AC counter as a
-source for the PV daily baseline.
-The API and live dashboard return `hybrid: true`, `daily_available: false`
-and `total.daily: null`. A stale/missing power reading returns
-`total.actual: null`, rather than zero. The widget stays visible and shows
-unavailable values. Self-use percentages are unavailable as well. When several
-PV sources are enabled, the total daily yield remains unavailable because a
-partial sum would omit this inverter's solar generation.
+With both SolarEdge connectors enabled on the same endpoint, the live dashboard,
+PV API and NRG Monitor use the same estimated watts and daily watt-hours.
+The dashboard uses the usual PV production card and shows daily yield in kWh.
+The API reports `hybrid: true` and `estimated: true`. The monitor displays the
+values from the existing ESP-NOW fields `Psolar` and `Esolar` in W and Wh. If either
+estimate is unavailable, the dashboard shows both as unavailable and the monitor
+hides its PV gauges.
 
-Daily history stores unavailable solar yield as `-1`. The internal daily-Wh
-functions use `UINT32_MAX` for unavailable yield.
-
-With both SolarEdge connectors enabled on the same endpoint, the dongle sends
-estimated watts and daily watt-hours in the ordinary ESP-NOW fields `Psolar`
-and `Esolar`. The NRG Monitor displays them in its existing PV gauges using
-the standard W and Wh labels. Both gauges are hidden until both estimates
-are available.
+For other hybrid mappings, the dashboard production card shows both PV values as
+unavailable. The API still reports signed inverter power for those mappings.
+Hybrid self-use percentages and PV day history are unavailable. The AC lifetime
+counter is read for diagnostics.
 The dongle adds signed battery power to inverter AC power, using the SolarEdge
 battery state to identify charging and discharging. It clamps negative results
 to zero and ignores positive remainders up to 25 W during discharge.

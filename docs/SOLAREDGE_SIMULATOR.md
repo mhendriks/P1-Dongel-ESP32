@@ -62,12 +62,11 @@ AC-vermogen is een afzonderlijke testwaarde. Het script berekent daaruit geen
 zuivere zonneproductie. De AC-totaalteller begint op 22.268.460 Wh en loopt op
 bij positief AC-vermogen, ook tijdens ontladen.
 
-Op het **webdashboard** verwachten we het getekende omvormervermogen en
-de accuwaarden uit de tabel. De PV-dagopbrengst is in hybridestand onbeschikbaar.
-Op de **NRG Monitor** verwachten we de accuwaarden en beide PV-schattingen in
-de bestaande PV-meters. Start met alleen `discharging` en zonder eerdere
-metingen voor deze dag. De dagteller moet op **0 Wh** blijven,
-ook terwijl de gesimuleerde AC-totaalteller stijgt.
+Het **webdashboard** en de **NRG Monitor** tonen dezelfde PV-schattingen in
+hun gebruikelijke PV-weergave. Vergelijk het actuele vermogen in W en de
+dagopbrengst in kWh op het dashboard met Wh op de monitor. Start met alleen
+`discharging` en zonder eerdere metingen voor deze dag. Beide dagtellers
+moeten op nul blijven terwijl de gesimuleerde AC-totaalteller stijgt.
 
 ## Vaste waarden aanpassen zonder herstart
 

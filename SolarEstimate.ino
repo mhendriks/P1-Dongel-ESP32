@@ -12,12 +12,19 @@ struct HybridPvDay {
   uint64_t twiceWattMilliseconds = 0;
 };
 
+struct HybridPvReadings {
+  uint32_t actualW = UINT32_MAX;
+  uint32_t dailyWh = UINT32_MAX;
+  uint32_t date = 0;
+  uint32_t atMs = 0;
+};
+
 static HybridPvSample hybridAcSample, hybridBatterySample;
 static HybridPvDay hybridPvDay;
-static bool hybridPvDayLoaded = false, hybridPvHasPair = false;
-static uint32_t hybridPvWatts = 0;
-static uint32_t hybridPvPairMs = 0, hybridPvPairDate = 0, hybridPvSavedMs = 0;
-static uint32_t hybridPvSavedWh = 0;
+static bool hybridPvDayLoaded = false;
+static HybridPvReadings hybridPvReadings;
+static portMUX_TYPE hybridPvReadingsMux = portMUX_INITIALIZER_UNLOCKED;
+static uint32_t hybridPvSavedMs = 0, hybridPvSavedWh = 0;
 static constexpr uint32_t HYBRID_PV_CHECKPOINT_MS = 5 * 60 * 1000;
 static constexpr uint32_t HYBRID_PV_TWICE_WATT_MS_PER_WH = 7200000;
 
@@ -30,9 +37,15 @@ bool hybridPvEstimateEnabled() {
   return pvModbusConfig.enabled && connectorSolarEdgeHybrid(pvModbusConfig, victronModbusConfig);
 }
 
+static void publishHybridPvReadings(uint32_t actualW, uint32_t dailyWh, uint32_t date, uint32_t nowMs) {
+  portENTER_CRITICAL(&hybridPvReadingsMux);
+  hybridPvReadings = {actualW, dailyWh, date, nowMs};
+  portEXIT_CRITICAL(&hybridPvReadingsMux);
+}
+
 void clearHybridPvSamples() {
   hybridAcSample.pending = hybridBatterySample.pending = false;
-  hybridPvHasPair = false;
+  publishHybridPvReadings(UINT32_MAX, UINT32_MAX, 0, 0);
   // Reload the checkpoint if the source changes, or after a restart.
   hybridPvDayLoaded = false;
 }
@@ -77,6 +90,7 @@ static void pairHybridPvSamples(uint32_t nowMs) {
   if (hybridBatterySample.watts < 0 && watts <= 25) watts = 0;
 
   const uint32_t date = hybridPvLocalDate();
+  uint32_t dailyWh = UINT32_MAX;
   if (date) {
     if (!hybridPvDayLoaded) {
       Preferences nvs;
@@ -98,16 +112,16 @@ static void pairHybridPvSamples(uint32_t nowMs) {
       hybridPvDayLoaded = true;
     }
 
-    const uint32_t elapsedMs = nowMs - hybridPvPairMs;
+    const uint32_t elapsedMs = nowMs - hybridPvReadings.atMs;
     if (hybridPvDay.date != date) {
       hybridPvDay.date = date;
       hybridPvDay.twiceWattMilliseconds = 0;
       hybridPvSavedWh = 0;
       hybridPvSavedMs = nowMs;
-    } else if (hybridPvHasPair && hybridPvPairDate == date && elapsedMs <= hybridPvPairTimeoutMs()) {
-      hybridPvDay.twiceWattMilliseconds += (uint64_t(hybridPvWatts) + watts) * elapsedMs;
+    } else if (hybridPvReadings.date == date && elapsedMs <= hybridPvPairTimeoutMs()) {
+      hybridPvDay.twiceWattMilliseconds += (uint64_t(hybridPvReadings.actualW) + watts) * elapsedMs;
     }
-    const uint32_t dailyWh = hybridPvWholeWh();
+    dailyWh = hybridPvWholeWh();
     if (dailyWh != hybridPvSavedWh && nowMs - hybridPvSavedMs >= HYBRID_PV_CHECKPOINT_MS) {
       Preferences nvs;
       if (nvs.begin("pv-energy", false)) {
@@ -118,10 +132,7 @@ static void pairHybridPvSamples(uint32_t nowMs) {
       hybridPvSavedMs = nowMs;
     }
   }
-  hybridPvWatts = watts;
-  hybridPvPairMs = nowMs;
-  hybridPvPairDate = date;
-  hybridPvHasPair = true;
+  publishHybridPvReadings(watts, dailyWh, date, nowMs);
 }
 
 void sampleHybridAcPower(double powerW) {
@@ -141,7 +152,8 @@ void sampleHybridBatteryPower(double powerW, uint16_t state) {
     else if (state == uint16_t(battery.discharging)) powerW = -fabs(powerW);
     else if (state == uint16_t(battery.idle) || fabs(powerW) <= 10) powerW = 0;
     else {
-      hybridBatterySample.pending = hybridPvHasPair = false;
+      hybridBatterySample.pending = false;
+      publishHybridPvReadings(UINT32_MAX, UINT32_MAX, 0, 0);
       return;
     }
   }
@@ -150,14 +162,16 @@ void sampleHybridBatteryPower(double powerW, uint16_t state) {
   pairHybridPvSamples(nowMs);
 }
 
-uint32_t hybridPvActualW() {
-  if (!hybridPvEstimateEnabled() || !hybridPvHasPair ||
-      uint32_t(millis() - hybridPvPairMs) > hybridPvPairTimeoutMs()) return UINT32_MAX;
-  return hybridPvWatts;
-}
-
-uint32_t hybridPvDailyWh() {
-  if (!hybridPvEstimateEnabled() || !hybridPvDayLoaded || hybridPvDay.date != hybridPvLocalDate())
-    return UINT32_MAX;
-  return hybridPvWholeWh();
+void readHybridPvEstimate(uint32_t& actualW, uint32_t& dailyWh) {
+  // The web server and the P1 task read the same completed pair.
+  portENTER_CRITICAL(&hybridPvReadingsMux);
+  const HybridPvReadings readings = hybridPvReadings;
+  portEXIT_CRITICAL(&hybridPvReadingsMux);
+  if (readings.dailyWh == UINT32_MAX || readings.date != hybridPvLocalDate() ||
+      uint32_t(millis() - readings.atMs) > hybridPvPairTimeoutMs()) {
+    actualW = dailyWh = UINT32_MAX;
+    return;
+  }
+  actualW = readings.actualW;
+  dailyWh = readings.dailyWh;
 }
